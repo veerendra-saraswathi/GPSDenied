@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from gpsdenied.realdata import main
+from gpsdenied.realdata import Pairs, common_shift, main
 from gpsdenied.synthetic import make_scene
 
 h5py = pytest.importorskip("h5py")
@@ -38,3 +38,20 @@ def test_edges_match_where_contrast_is_reversed_and_plain_correlation_does_not(f
     assert s["edges-512m"]["median_m"] < 5
     assert s["edges-512m"]["within_10m"] == 1.0
     assert s["current-512m"]["within_10m"] < 0.5
+
+
+def test_wider_window_keeps_the_same_truth(files):
+    """Learned matchers see more map; the query must still sit exactly where `get` says."""
+    near = Pairs(files / "q.h5", files / "sat.png", 60)
+    wide = Pairs(files / "q.h5", files / "sat.png", 60, 140)
+    _, w, t = near.get(0)
+    _, w2, t2 = wide.get(0)
+    assert (w[t[0] : t[0] + 512, t[1] : t[1] + 512] == w2[t2[0] : t2[0] + 512, t2[1] : t2[1] + 512]).all()
+
+
+def test_common_shift_ignores_outliers():
+    rng = np.random.default_rng(0)
+    d = np.concatenate([rng.normal((37, -90), 1.5, (40, 2)), rng.uniform(-500, 500, (200, 2))])
+    best, votes = common_shift(d, 512)
+    assert np.hypot(*(best - (37, -90))) < 2 and votes >= 38
+    assert common_shift(np.zeros((0, 2)), 512)[1] == 0

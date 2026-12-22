@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image
 
 from gpsdenied.correlate import high_pass
-from gpsdenied.realdata import correlation, edges
+from gpsdenied.realdata import common_shift, correlation, edges
 
 DAY = 90  # mean brightness of the visible picture
 
@@ -59,14 +59,7 @@ def xfeat_all(checkout, size, folder):
         a, b = (np.repeat(x.astype(np.uint8)[..., None], 3, 2) for x in (crop, vis))
         p, q = net.match_xfeat(a, b, top_k=4096)
         d = np.asarray(q) - np.asarray(p)  # x, y shift of each match; the truth is one common shift
-        best, votes = np.array([1e3, 1e3]), 0
-        if len(d):
-            h, ex, ey = np.histogram2d(d[:, 0], d[:, 1], bins=(np.arange(-640, 641, 8), np.arange(-512, 513, 8)))
-            h = sum(np.roll(h, (i, j), (0, 1)) for i in (-1, 0, 1) for j in (-1, 0, 1))  # 24 px neighbourhoods
-            k = np.unravel_index(h.argmax(), h.shape)
-            centre = np.array([ex[k[0]] + 4, ey[k[1]] + 4])
-            near = d[np.abs(d - centre).max(1) <= 12]
-            best, votes = np.median(near, 0), len(near)
+        best, votes = common_shift(d, 640)
         out.append(("xfeat", name, float(vis.mean()), float(np.hypot(best[1] - r, best[0] - c)), float(votes)))
     return out
 

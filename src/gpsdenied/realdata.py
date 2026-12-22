@@ -62,6 +62,19 @@ METHODS: dict[str, Matcher] = {
 }
 
 
+def common_shift(d: np.ndarray, reach: int, bin_px: int = 8) -> tuple[np.ndarray, int]:
+    """The (x, y) shift most point matches agree on, and how many do."""
+    if not len(d):
+        return np.array([1e4, 1e4]), 0
+    b = np.arange(-reach, reach + bin_px, bin_px)
+    h, _, _ = np.histogram2d(d[:, 0], d[:, 1], bins=(b, b))
+    h = sum(np.roll(h, (i, j), (0, 1)) for i in (-1, 0, 1) for j in (-1, 0, 1))
+    k = np.unravel_index(h.argmax(), h.shape)
+    centre = np.array([b[k[0]], b[k[1]]]) + bin_px / 2
+    near = d[np.abs(d - centre).max(1) <= 1.5 * bin_px]
+    return (np.median(near, 0), len(near)) if len(near) else (np.array([1e4, 1e4]), 0)
+
+
 def grey(a: np.ndarray) -> np.ndarray:
     return a if a.ndim == 2 else a[..., :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
 
@@ -69,7 +82,7 @@ def grey(a: np.ndarray) -> np.ndarray:
 class Pairs:
     """Queries with the satellite window around a wrong prior, the same for every method."""
 
-    def __init__(self, queries: Path, satellite: Path, search_m: int):
+    def __init__(self, queries: Path, satellite: Path, search_m: int, margin_m: int | None = None):
         import h5py
         from PIL import Image
 
@@ -78,6 +91,7 @@ class Pairs:
         self.centres = np.array([n.decode().split("@")[1:3] for n in self.h5["image_name"][:]], float)
         self.map = np.asarray(Image.open(satellite).convert("RGB"))
         self.search = search_m
+        self.margin = margin_m or search_m  # map shown around the query's size; learned matchers need a fixed amount
 
     def __len__(self) -> int:
         return len(self.centres)
@@ -86,11 +100,11 @@ class Pairs:
         """(query RGB/grey, window RGB, true top-left corner in the window); None off the map."""
         rng = np.random.default_rng([i, self.search])
         off = np.round(rng.uniform(-self.search, self.search, 2)).astype(int)
-        half = QUERY_PX // 2 + self.search
+        half = QUERY_PX // 2 + self.margin
         r, c = self.centres[i].astype(int) - off  # the window's centre: the wrong prior
         if r < half or c < half or r + half > self.map.shape[0] or c + half > self.map.shape[1]:
             return None
-        return self.h5["image_data"][i], self.map[r - half : r + half, c - half : c + half], off + self.search
+        return self.h5["image_data"][i], self.map[r - half : r + half, c - half : c + half], off + self.margin
 
 
 _pairs: Pairs | None = None
