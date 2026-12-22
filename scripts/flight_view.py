@@ -42,7 +42,7 @@ def record(a):
     from gpsdenied.estimator import EkfConfig
     from gpsdenied.evaluate import run
 
-    data, sat, centre = prepare(a, a.ground, a.seed)
+    data, sat, centre, _ = prepare(a, a.ground, a.seed)
     print("sensors simulated", flush=True)
     with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as pool:
         without = pool.submit(dead_reckoning, data)

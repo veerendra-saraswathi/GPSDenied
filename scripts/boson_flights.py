@@ -11,11 +11,13 @@ flat because no elevation model comes with the data; the filter then gets no hel
 """
 
 import argparse
+import dataclasses
 import json
 import os
 import sys
+import tempfile
 from concurrent.futures import ProcessPoolExecutor
-from itertools import pairwise
+from itertools import pairwise, product
 from multiprocessing import get_context
 from pathlib import Path
 
@@ -100,7 +102,9 @@ class Sthn:
 
 
 def prepare(a, name: str, seed: int):
-    """The sensor data of one flight, the satellite image, and the (row, col) of the local origin in it."""
+    """The sensor data of one flight, the satellite image, and the (row, col) of the local origin in it.
+
+    The frames of 30 minutes take 1.8 GB, so they are kept in a temporary file, not in memory."""
     from PIL import Image
 
     from gpsdenied.camera import Camera
@@ -127,7 +131,10 @@ def prepare(a, name: str, seed: int):
     e0, _, n0, _ = area.bounds
     truth = fly(area, a.duration, 50, np.random.default_rng([seed, 9]), (e0 + 30, n0 + 30), agl_range=tuple(a.agl), margin_m=30.0)
     data = simulate(SimConfig(seed=seed, duration_s=a.duration), (dem, ref, world), truth, Camera(320, a.hfov))
-    return data, sat, centre
+    with tempfile.TemporaryDirectory() as d:
+        np.save(f"{d}/frames.npy", data.frames)
+        frames = np.load(f"{d}/frames.npy", mmap_mode="r")  # stays readable once the file's name is gone
+    return dataclasses.replace(data, frames=frames), sat, centre, truth
 
 
 def one(job):
@@ -135,12 +142,12 @@ def one(job):
     from gpsdenied.evaluate import evaluate
 
     a, name, seed = job
-    data, sat, centre = prepare(a, name, seed)
+    data, sat, centre, _ = prepare(a, name, seed)
     out = []
-    for mode, sigma in [(m, s) for m in a.modes for s in (a.sigma if m.startswith("sthn") else [0.0])]:
+    for mode, sigma, shift in [(m, s, d) for m in a.modes for s, d in (product(a.sigma, a.shift) if m.startswith("sthn") else [(0.0, 0.0)])]:
         matcher = Sthn(a.sthn, a.weights, sat, centre, sigma, a.lean if mode == "sthn" else (0.0, 0.0)) if mode.startswith("sthn") else None
-        rep = evaluate(data, EkfConfig(use_map=mode != "no-map", matcher_min_cover=a.cover), matcher)
-        out.append({"ground": name, "seed": seed, "mode": mode, "match_sigma_m": sigma, **rep.as_dict()})
+        rep = evaluate(data, EkfConfig(use_map=mode != "no-map", matcher_min_cover=a.cover, map_shift_m=shift, map_shift_length_m=a.shift_length), matcher)
+        out.append({"ground": name, "seed": seed, "mode": mode, "match_sigma_m": sigma, "map_shift_m": shift, **rep.as_dict()})
         if matcher:
             np.save(a.work / f"log_{name}_{seed}.npy", np.array(matcher.log))
     return out
@@ -159,6 +166,8 @@ def main():
     ap.add_argument("--agl", type=float, nargs=2, default=(380, 480))
     ap.add_argument("--hfov", type=float, default=75.0, help="the matcher needs 512 m of ground in view")
     ap.add_argument("--sigma", type=float, nargs="+", default=[10.0], help="metres, each axis, trusted to one match; several to compare")
+    ap.add_argument("--shift", type=float, nargs="+", default=[0.0], help="metres, each axis, the map may be out by; several to compare")
+    ap.add_argument("--shift-length", type=float, default=1000.0, help="metres over which that changes")
     ap.add_argument("--lean", type=float, nargs=2, default=(0.0, 0.0), metavar=("EAST", "NORTH"),
                     help="constant error to remove from matches, metres; -4.2 -1.4 fits the validation grounds but not the test grounds")
     ap.add_argument("--cover", type=float, default=0.85, help="part of the patch that must be in view")
@@ -172,12 +181,12 @@ def main():
         return
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     rows = []
-    print("ground seed mode   sigma range_km  rms   p50   p95    max  <=10m claimed95 realtime result", flush=True)
+    print("ground seed mode   sigma shift range_km  rms   p50   p95    max  <=10m claimed95 realtime result", flush=True)
     with ProcessPoolExecutor(a.jobs, mp_context=get_context("spawn")) as pool:
         for res in pool.map(one, [(a, n, s) for n in a.names for s in a.seeds]):
             for r in res:
                 rows.append(r)
-                print(f"{r['ground']:<6} {r['seed']:<4} {r['mode']:<8} {r['match_sigma_m']:>4.0f} {r['range_km']:>6.1f} {r['rms_m']:>7.1f} {r['p50_m']:>5.1f} "
+                print(f"{r['ground']:<6} {r['seed']:<4} {r['mode']:<8} {r['match_sigma_m']:>4.0f} {r['map_shift_m']:>5.1f} {r['range_km']:>6.1f} {r['rms_m']:>7.1f} {r['p50_m']:>5.1f} "
                       f"{r['p95_m']:>6.1f} {r['max_m']:>6.1f} {r['within_10m']:>6.1%} {r['within_claimed']:>8.1%} "
                       f"{r['realtime_factor']:>7.0f}x {'PASS' if r['passed'] else 'FAIL'} {r['stats']}", flush=True)
     if a.json:

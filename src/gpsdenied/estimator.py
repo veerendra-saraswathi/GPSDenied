@@ -6,9 +6,15 @@ The filter integrates the gyros and accelerometers and corrects with
 - map matching: where the current frame lies on the georeferenced thermal map. This is the
   only correction that bounds the drift to a few metres.
 
-Error state (18): position enu (3), velocity enu (3), attitude (3, small rotation in the enu
-frame: R_true = exp(phi) R), accelerometer bias (3), gyro bias (3), barometer bias (1), and
-the keyframe's view point (2).
+Error state (20): position enu (3), velocity enu (3), attitude (3, small rotation in the enu
+frame: R_true = exp(phi) R), accelerometer bias (3), gyro bias (3), barometer bias (1), the
+keyframe's view point (2), and the map's shift (2).
+
+The map's shift is how far matches lie from the truth here because the map itself, or the
+matcher on this ground, is out by a few metres. It lasts from one match to the next, so
+averaging many matches does not remove it. Without it the filter takes a thousand matches
+that are all 8 m out for a thousand independent ones and claims far less error than it has.
+Little can tell the shift from the position, so its main effect is an honest claim.
 
 Attitude is estimated here rather than taken from the vehicle's AHRS because tilt error
 moves the point below the camera: 1 deg is 8 m from 480 m up. Tilt also leaks gravity into
@@ -32,8 +38,8 @@ from .maps import GeoGrid
 
 G = 9.80665
 P, V, PHI, BA, BG = slice(0, 3), slice(3, 6), slice(6, 9), slice(9, 12), slice(12, 15)
-PHI_E, PHI_N, PHI_U, BB, Q = 6, 7, 8, 15, slice(16, 18)
-N = 18
+PHI_E, PHI_N, PHI_U, BB, Q, S = 6, 7, 8, 15, slice(16, 18), slice(18, 20)
+N = 20
 
 
 class Estimator(Protocol):
@@ -46,7 +52,7 @@ class Estimator(Protocol):
 class MapMatch:
     east_m: float  # where the patch's centre lies on the map
     north_m: float
-    sigma_m: float  # one axis; allow for errors that last from one match to the next
+    sigma_m: float  # one axis; EkfConfig.map_shift_m covers errors shared by neighbouring matches
 
 
 class MapMatcher(Protocol):
@@ -89,6 +95,9 @@ class EkfConfig:
     map_yaw_sigma: float = math.radians(0.7)
     map_max_search_m: float = 450.0
     matcher_min_cover: float = 0.85  # part of the patch a MapMatcher needs to see
+    # how far the map may be out here, one axis, and the distance over which that changes; 0: a perfect map
+    map_shift_m: float = 0.0
+    map_shift_length_m: float = 1000.0
     gate: float = 13.8  # chi-square, about 0.3 % for 3 degrees of freedom
 
 
@@ -105,6 +114,7 @@ class ThermalInertialEkf:
         sig[P], sig[V] = init.sigma_pos_m, init.sigma_vel_mps
         sig[PHI] = self.cfg.tilt_sigma, self.cfg.tilt_sigma, self.cfg.yaw_sigma
         sig[BA], sig[BG], sig[BB] = 0.05, math.radians(0.02), 8.0
+        sig[S] = self.cfg.map_shift_m
         self.C = np.diag(sig**2)
         self.t = init.t
         self.R: np.ndarray | None = None  # body to enu
@@ -156,6 +166,9 @@ class ThermalInertialEkf:
         F[V, PHI] = np.array([[0.0, f[2], -f[1]], [-f[2], 0.0, f[0]], [f[1], -f[0], 0.0]]) * dt  # phi x f
         F[V, BA] = -R * dt
         F[PHI, BG] = -R * dt
+        keep = math.exp(-math.hypot(x[3], x[4]) * dt / self.cfg.map_shift_length_m)
+        x[S] *= keep
+        F[18, 18] = F[19, 19] = keep
         C = F @ self.C @ F.T
         d = np.einsum("ii->i", C)
         d[V] += self.cfg.accel_psd * dt
@@ -163,6 +176,7 @@ class ThermalInertialEkf:
         d[BA] += 1e-7 * dt
         d[BG] += 1e-12 * dt
         d[BB] += self.cfg.baro_walk**2 * dt
+        d[S] += self.cfg.map_shift_m**2 * (1.0 - keep**2)
         self.C = C
 
     # --- corrections ------------------------------------------------------------------
@@ -259,6 +273,8 @@ class ThermalInertialEkf:
     def _match_map(self, t: float, counts: np.ndarray, rpy: np.ndarray, agl: float) -> None:
         cfg = self.cfg
         view, J, _ = self._view()
+        J[0, 18] = J[1, 19] = 1.0  # a match is where we are plus the map's shift
+        expected = view + self.x[S]
         if self.matcher is not None:
             # In a turn the camera looks to one side: match the ground it sees, not the ground below.
             axis = -self.R[:, 2]
@@ -266,11 +282,11 @@ class ThermalInertialEkf:
             patch, cover = orthorectify(self.camera, counts, rpy, agl, self.matcher.gsd_m, self.matcher.px, aside)
             found = None
             if cover > self.cfg.matcher_min_cover:
-                found = self.matcher.match(np.where(np.isfinite(patch), patch, np.nanmean(patch)), *(view + aside))
+                found = self.matcher.match(np.where(np.isfinite(patch), patch, np.nanmean(patch)), *(expected + aside))
             if found is None:
                 self.stats["map_weak"] += 1
                 return
-            r = np.array([found.east_m - view[0] - aside[0], found.north_m - view[1] - aside[1]])
+            r = np.array([found.east_m, found.north_m]) - expected - aside
             J[0, PHI_U], J[1, PHI_U] = -aside[1], aside[0]  # a heading error swings the spot looked at
             self._use_match(t, r, J, found.sigma_m)
             return
@@ -278,7 +294,7 @@ class ThermalInertialEkf:
         spread = J @ self.C @ J.T
         sigma = math.sqrt(max(spread[0, 0], spread[1, 1]))
         search = min(cfg.map_max_search_m, 4 * sigma + 30.0)
-        win = self.reference.window(view[0], view[1], cfg.patch_px // 2 + math.ceil(search / gsd))
+        win = self.reference.window(expected[0], expected[1], cfg.patch_px // 2 + math.ceil(search / gsd))
         if win is None:
             self.stats["map_weak"] += 1
             return
@@ -302,7 +318,7 @@ class ThermalInertialEkf:
         else:
             turn, turn_sigma = (best - 1) * step, step
         found = np.array([e0 + m.col * gsd, n0 - m.row * gsd])
-        self._use_match(t, np.array([*(found - view), turn]), J, cfg.map_sigma_m, turn_sigma)
+        self._use_match(t, np.array([*(found - expected), turn]), J, cfg.map_sigma_m, turn_sigma)
 
     def _use_match(self, t: float, r: np.ndarray, J: np.ndarray, sigma: float, turn_sigma: float | None = None) -> None:
         """Correct with a match: r is (east, north[, heading]) found minus expected."""

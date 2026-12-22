@@ -99,3 +99,22 @@ def test_position_only_matcher_corrects_heading_too(flight):
     assert r.stats["map_used"] > 0.7 * len(matcher.asked) > 20
     assert r.p95_m < 10
     assert r.within_claimed > 0.8
+
+
+class ShiftedMatcher(PositionMatcher):
+    """A map that is out by the same few metres everywhere."""
+
+    def match(self, patch, east_m, north_m):
+        m = super().match(patch, east_m, north_m)
+        return m and dataclasses.replace(m, east_m=m.east_m + 9.0, north_m=m.north_m - 4.0)
+
+
+def test_claimed_error_allows_for_a_shifted_map(flight):
+    """Nothing on board can see the shift, so the fixes stay off; the claim must say so."""
+    trusting, _, _, _ = run(flight, matcher=ShiftedMatcher(flight, 1.0))
+    honest, _, _, _ = run(flight, EkfConfig(map_shift_m=5.0), ShiftedMatcher(flight, 1.0))
+    late = len(honest) // 2  # once the start position no longer helps
+    inside = [np.mean(horizontal_errors(flight, f)[late:] <= 2.448 * np.array([x.sigma_h_m for x in f[late:]])) for f in (trusting, honest)]
+    assert inside[0] < 0.5
+    assert inside[1] > 0.95
+    assert max(x.sigma_h_m for x in honest) < 8.0  # honest, not merely large
