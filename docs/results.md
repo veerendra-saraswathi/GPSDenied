@@ -125,7 +125,7 @@ Boson-nighttime test split (Xiao et al., RA-L 2024): thermal pictures of 512 x 5
 What this shows:
 
 - **The estimator's present matching does not work on this terrain.** Its simulated flight results do not carry over to a real map like this one.
-- The two-stage trained matcher does work, and holds up when the start is 512 m wrong.
+- The two-stage trained matcher does work from 128 m. From 512 m it is right about nine times in ten; rejecting matches whose scale comes out wrong removed nearly all the rest, with the cut-off chosen on these same pictures.
 - Edge matching, best on the drone pairs above, is far from enough here.
 - Covering more ground matters: every correlation method is much worse at 192 m than at 512 m.
 
