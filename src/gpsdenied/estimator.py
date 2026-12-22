@@ -6,15 +6,20 @@ The filter integrates the gyros and accelerometers and corrects with
 - map matching: where the current frame lies on the georeferenced thermal map. This is the
   only correction that bounds the drift to a few metres.
 
-Error state (20): position enu (3), velocity enu (3), attitude (3, small rotation in the enu
+Error state (22): position enu (3), velocity enu (3), attitude (3, small rotation in the enu
 frame: R_true = exp(phi) R), accelerometer bias (3), gyro bias (3), barometer bias (1), the
-keyframe's view point (2), and the map's shift (2).
+keyframe's view point (2), the map's shift (2), and the spot the last match was asked about (2).
 
 The map's shift is how far matches lie from the truth here because the map itself, or the
 matcher on this ground, is out by a few metres. It lasts from one match to the next, so
 averaging many matches does not remove it. Without it the filter takes a thousand matches
 that are all 8 m out for a thousand independent ones and claims far less error than it has.
 Little can tell the shift from the position, so its main effect is an honest claim.
+
+A learned matcher takes most of a second, and the fixes cannot wait for it. Given an executor
+it runs in the background while the filter carries on. The spot it was asked about stays in the
+state, with its correlations, so an answer that comes late still corrects the moment the
+picture was taken, and through the correlations the position now.
 
 Attitude is estimated here rather than taken from the vehicle's AHRS because tilt error
 moves the point below the camera: 1 deg is 8 m from 480 m up. Tilt also leaks gravity into
@@ -25,6 +30,7 @@ filter can hold it to about the accelerometer bias divided by g.
 from __future__ import annotations
 
 import math
+from concurrent.futures import Executor, Future
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -38,8 +44,8 @@ from .maps import GeoGrid
 
 G = 9.80665
 P, V, PHI, BA, BG = slice(0, 3), slice(3, 6), slice(6, 9), slice(9, 12), slice(12, 15)
-PHI_E, PHI_N, PHI_U, BB, Q, S = 6, 7, 8, 15, slice(16, 18), slice(18, 20)
-N = 20
+PHI_E, PHI_N, PHI_U, BB, Q, S, M = 6, 7, 8, 15, slice(16, 18), slice(18, 20), slice(20, 22)
+N = 22
 
 
 class Estimator(Protocol):
@@ -103,10 +109,13 @@ class EkfConfig:
 
 class ThermalInertialEkf:
     def __init__(self, camera: Camera, reference: GeoGrid, dem: GeoGrid, frame: LocalFrame, init: InitialState,
-                 config: EkfConfig | None = None, matcher: MapMatcher | None = None):
+                 config: EkfConfig | None = None, matcher: MapMatcher | None = None, background: Executor | None = None):
         self.camera, self.reference, self.dem, self.frame = camera, reference, dem, frame
         self.cfg = config or EkfConfig()
         self.matcher = matcher  # None: correlate with `reference`
+        self.background = background  # where the matcher runs; None: here, and the fixes wait for it
+        self.asked: tuple[float, Future] | None = None  # the picture's time and the match being worked out
+        self.match_lag_s: list[float] = []  # flight time from each picture to the use of its match
         self.x = np.zeros(N)
         self.x[P] = np.array(frame.to_local(init.lat_deg, init.lon_deg, init.alt_m), dtype=float)
         self.x[V] = init.vel_enu
@@ -128,6 +137,11 @@ class ThermalInertialEkf:
         self._phi = np.eye(N)
 
     def process(self, event: Event) -> PositionFix | None:
+        if self.asked is not None and self.asked[1].done():
+            taken, answer = self.asked
+            self.asked = None
+            self.match_lag_s.append(self.t - taken)
+            self._answered(taken, answer.result())
         if isinstance(event, ImuSample):
             self._predict(event)
             if event.t >= self.next_output - 1e-6:
@@ -233,7 +247,7 @@ class ThermalInertialEkf:
             return
         if cfg.use_vo:
             self._visual_odometry(f.t, patch)
-        if cfg.use_map and f.t >= self.next_map - 1e-6:
+        if cfg.use_map and f.t >= self.next_map - 1e-6 and self.asked is None:
             self.next_map = f.t + cfg.map_period_s
             self._match_map(f.t, f.counts, rpy, agl)
 
@@ -280,15 +294,20 @@ class ThermalInertialEkf:
             axis = -self.R[:, 2]
             aside = agl * axis[:2] / max(-axis[2], 0.5)
             patch, cover = orthorectify(self.camera, counts, rpy, agl, self.matcher.gsd_m, self.matcher.px, aside)
-            found = None
-            if cover > self.cfg.matcher_min_cover:
-                found = self.matcher.match(np.where(np.isfinite(patch), patch, np.nanmean(patch)), *(expected + aside))
-            if found is None:
+            if cover <= self.cfg.matcher_min_cover:
                 self.stats["map_weak"] += 1
                 return
-            r = np.array([found.east_m, found.north_m]) - expected - aside
+            spot = expected + aside
             J[0, PHI_U], J[1, PHI_U] = -aside[1], aside[0]  # a heading error swings the spot looked at
-            self._use_match(t, r, J, found.sigma_m)
+            T = np.eye(N)
+            T[M] = J
+            self.x[M] = spot
+            self.C = T @ self.C @ T.T
+            patch = np.where(np.isfinite(patch), patch, np.nanmean(patch))
+            if self.background is None:
+                self._answered(t, self.matcher.match(patch, *spot))
+            else:
+                self.asked = t, self.background.submit(self.matcher.match, patch, *spot)
             return
         gsd = self.reference.gsd_m
         spread = J @ self.C @ J.T
@@ -319,6 +338,12 @@ class ThermalInertialEkf:
             turn, turn_sigma = (best - 1) * step, step
         found = np.array([e0 + m.col * gsd, n0 - m.row * gsd])
         self._use_match(t, np.array([*(found - expected), turn]), J, cfg.map_sigma_m, turn_sigma)
+
+    def _answered(self, t: float, found: MapMatch | None) -> None:
+        if found is None:
+            self.stats["map_weak"] += 1
+            return
+        self._use_match(t, np.array([found.east_m, found.north_m]) - self.x[M], np.eye(N)[M], found.sigma_m)
 
     def _use_match(self, t: float, r: np.ndarray, J: np.ndarray, sigma: float, turn_sigma: float | None = None) -> None:
         """Correct with a match: r is (east, north[, heading]) found minus expected."""

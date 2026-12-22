@@ -74,12 +74,11 @@ def inline(picture: bytes) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(picture).decode()
 
 
-def load(a):
-    """The recording, where its ground lies, and the pictures as JPEG: satellite, night ground, camera."""
+def pictures(a, z):
+    """Where a flight's ground lies, and its pictures as JPEG: satellite, night ground, camera."""
     from PIL import Image
 
     Image.MAX_IMAGE_PIXELS = None
-    z = np.load(a.out)
     (row, col), truth = z["centre"], z["truth"]
     m = np.load(a.work / f"{z['ground']}.npz")["m"]
     pad, step = 500, 2
@@ -98,11 +97,12 @@ def load(a):
         frames.append(jpeg((np.clip((f - lo) / (hi - lo), 0, 1) * 255).astype(np.uint8), 75))
     place = {"ground": str(z["ground"]), "seed": int(z["seed"]), "step": step,
              "west": c0 - int(col), "north": int(row) - r0, "w": size[0], "h": size[1]}
-    return z, place, jpeg(np.asarray(sat), 82), jpeg(night, 82), frames
+    return place, jpeg(np.asarray(sat), 82), jpeg(night, 82), frames
 
 
 def page(a):
-    z, place, sat, night, frames = load(a)
+    z = np.load(a.out)
+    place, sat, night, frames = pictures(a, z)
     r = lambda x: np.round(x, 1).tolist()
     flight = {
         **place, "t": r(z["est"][:, 0]), "truth": r(z["truth"]), "est": r(z["est"][:, 1:]), "blind": r(z["blind"][:, 1:]),
@@ -114,21 +114,28 @@ def page(a):
     print(a.html, f"{len(html) / 1e6:.1f} MB")
 
 
-def unity(a):
-    z, place, sat, night, frames = load(a)
-    a.folder.mkdir(parents=True, exist_ok=True)
-    columns = {"t": z["est"][:, 0]}
-    for name, table, keys in (("real", z["truth"], ("East", "North", "Up")), ("est", z["est"][:, 1:], ("East", "North", "Sigma")),
-                              ("blind", z["blind"][:, 1:], ("East", "North"))):
-        columns |= {name + k: table[:, i] for i, k in enumerate(keys)}
-    flight = {**place, "hfovDeg": a.hfov, "frameT": z["frame_t"], **columns}
+def write_folder(folder: Path, hfov: float, z, t, pics, est=None, blind=None):
+    """What S.1sim's night flight view reads. A live flight has no estimates yet."""
+    place, sat, night, frames = pics
+    folder.mkdir(parents=True, exist_ok=True)
+    columns = {"t": t}
+    for name, table, keys in (("real", z["truth"], ("East", "North", "Up")), ("est", est, ("East", "North", "Sigma")),
+                              ("blind", blind, ("East", "North"))):
+        if table is not None:
+            columns |= {name + k: table[:, i] for i, k in enumerate(keys)}
+    flight = {**place, "hfovDeg": hfov, "frameT": z["frame_t"], **columns}
     text = json.dumps({k: np.round(v, 2).tolist() if isinstance(v, np.ndarray) else v for k, v in flight.items()})
-    (a.folder / "flight.json").write_text(text)
-    (a.folder / "satellite.jpg").write_bytes(sat)
-    (a.folder / "night.jpg").write_bytes(night)
+    (folder / "flight.json").write_text(text)
+    (folder / "satellite.jpg").write_bytes(sat)
+    (folder / "night.jpg").write_bytes(night)
     for i, f in enumerate(frames):
-        (a.folder / f"camera-{i:04d}.jpg").write_bytes(f)
-    print(a.folder, len(frames), "camera pictures")
+        (folder / f"camera-{i:04d}.jpg").write_bytes(f)
+    print(folder, len(frames), "camera pictures", flush=True)
+
+
+def unity(a):
+    z = np.load(a.out)
+    write_folder(a.folder, a.hfov, z, z["est"][:, 0], pictures(a, z), z["est"][:, 1:], z["blind"][:, 1:])
 
 
 def main():
