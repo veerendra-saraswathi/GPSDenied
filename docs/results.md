@@ -205,6 +205,7 @@ One 30-minute flight over each test ground, a new seed, the trained matcher itse
 - **The claim holds on one ground of three.** On the other two it holds less often than the 95 % it promises, though far more often than before.
 - The likely reason is a map further out of line than the practice grounds showed: on test0 the two maps differ by up to about 12 m. The allowance has not been raised to make these flights pass.
 - The test grounds had been looked at before, in the section above, so this is not a first look at unseen ground. Only the flights are new.
+- The one like-for-like comparison is a 10-minute flight over test1 (seed 1), flown twice with only the allowance changed: the claim held 54 % of the time without it and 100 % with it, and 95 % of fixes were within 10.8 m and 8.3 m.
 - One flight a ground, so the change in the 95 % error is not evidence of better accuracy.
 - **All three count as failed.** Two exceed 10 m. The third, on test1, is within 10 m but was computed slower than real time (0.76 x), on a laptop processor without a GPU running two flights at once. Timing on a Jetson is still to be done.
 - For use elsewhere the allowance is a property of the map, and has to be measured for each map source against surveyed points.
