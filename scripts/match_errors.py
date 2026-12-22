@@ -34,8 +34,13 @@ def grid(a, ground):
     rows = np.arange(max(r0 + 256, 768 + 40), r1 - 256, a.every)
     cols = np.arange(max(c0 + 256, 768 + 40), c1 - 256, a.every)
     err = np.full((len(rows), len(cols), 2), np.nan, np.float32)  # east, north; NaN where refused
-    rng = np.random.default_rng(1)
+    out = a.work / f"errors_{ground}.npz"
+    if out.exists() and np.load(out)["err"].shape == err.shape:
+        err = np.load(out)["err"]  # carry on with an interrupted run
     for i, r in enumerate(rows):
+        if np.isfinite(err[i]).any():
+            continue
+        rng = np.random.default_rng([1, i])
         for k, c in enumerate(cols):
             q = m[r - 256 : r + 256, c - 256 : c + 256].astype(np.float32)
             if (q > 0).mean() < 0.97:
@@ -46,7 +51,7 @@ def grid(a, ground):
             found = matcher.match(280 + q * 0.1, east + guess[0], north + guess[1])
             if found is not None:
                 err[i, k] = found.east_m - east, found.north_m - north
-        np.savez(a.work / f"errors_{ground}.npz", err=err, rows=rows, cols=cols)
+        np.savez(out, err=err, rows=rows, cols=cols)
         print(ground, f"{i + 1}/{len(rows)} rows of {len(cols)}", flush=True)
 
 
