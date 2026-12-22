@@ -9,8 +9,9 @@ import numpy as np
 
 from .camera import Camera, render, rot_log, rot_zyx
 from .dataset import Dataset
+from .maps import GeoGrid
 from .synthetic import make_scene
-from .trajectory import G, fly
+from .trajectory import G, Truth, fly
 
 
 @dataclass(frozen=True)
@@ -52,11 +53,14 @@ def gauss_markov(n: int, dt: float, tau: float, sigma: float, rng: np.random.Gen
     return out
 
 
-def simulate(cfg: SimConfig) -> Dataset:
-    dem, reference, world = make_scene(cfg.map_size_m, cfg.gsd_m, cfg.seed, difference_k=cfg.map_difference_k)
+def simulate(cfg: SimConfig, scene: tuple[GeoGrid, GeoGrid, GeoGrid] | None = None, truth: Truth | None = None,
+             camera: Camera | None = None) -> Dataset:
+    """A flight over a made-up scene, or over a given (dem, reference, world) along a given path."""
+    dem, reference, world = scene or make_scene(cfg.map_size_m, cfg.gsd_m, cfg.seed, difference_k=cfg.map_difference_k)
     rng = np.random.default_rng([cfg.seed, 1])
-    lo = -cfg.map_size_m / 2 + 1000.0
-    truth = fly(dem, cfg.duration_s, cfg.imu_hz, rng, (lo, lo))
+    if truth is None:
+        lo = -cfg.map_size_m / 2 + 1000.0
+        truth = fly(dem, cfg.duration_s, cfg.imu_hz, rng, (lo, lo))
     n = len(truth.t)
     dt = 1.0 / cfg.imu_hz
 
@@ -92,7 +96,7 @@ def simulate(cfg: SimConfig) -> Dataset:
     ranges += rng.normal(0, 0.1 + 0.005 * np.nan_to_num(ranges))  # NaN, no return, stays NaN
     ranges[rng.random(len(aux)) < cfg.altimeter_dropout] = np.nan
 
-    camera = Camera()
+    camera = camera or Camera()
     fpn = rng.normal(0, 0.05, (camera.n_px, camera.n_px))
     idx = np.arange(0, n, cfg.imu_hz // cfg.frame_hz)
     frames = np.empty((len(idx), camera.n_px, camera.n_px), np.uint16)

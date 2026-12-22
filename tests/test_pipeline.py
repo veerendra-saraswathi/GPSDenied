@@ -5,8 +5,9 @@ import dataclasses
 import numpy as np
 import pytest
 
+from gpsdenied.correlate import high_pass, ncc_match
 from gpsdenied.dataset import Dataset
-from gpsdenied.estimator import EkfConfig
+from gpsdenied.estimator import EkfConfig, MapMatch
 from gpsdenied.evaluate import evaluate, horizontal_errors, run
 
 
@@ -69,3 +70,32 @@ def test_dataset_round_trip(flight, tmp_path):
     back = Dataset.load(tmp_path / "f.npz")
     for f in dataclasses.fields(Dataset):
         np.testing.assert_array_equal(getattr(back, f.name), getattr(small, f.name))
+
+
+class PositionMatcher:
+    """Correlation behind the MapMatcher interface: position only, with extra noise."""
+
+    px, gsd_m = 48, 3.0
+
+    def __init__(self, flight, sigma_m):
+        self.flight, self.sigma_m, self.rng, self.asked = flight, sigma_m, np.random.default_rng(0), []
+
+    def match(self, patch, east_m, north_m):
+        grid = self.flight.reference_grid
+        window, e0, n0 = grid.window(east_m, north_m, 24 + 25)
+        m = ncc_match(high_pass(window, 10), high_pass(patch, 10))
+        self.asked.append(m.score)
+        if m.score < 0.4 or m.distinct < 1.3:
+            return None
+        noise = self.rng.normal(0, self.sigma_m, 2)
+        return MapMatch(e0 + m.col * 3.0 + noise[0], n0 - m.row * 3.0 + noise[1], self.sigma_m)
+
+
+def test_position_only_matcher_corrects_heading_too(flight):
+    """The heading starts 4 deg wrong. Positions alone must be enough to find that out."""
+    turned = dataclasses.replace(flight, imu_rpy=flight.imu_rpy + (0.0, 0.0, np.radians(4.0)))
+    matcher = PositionMatcher(turned, 3.0)
+    r = evaluate(turned, matcher=matcher)
+    assert r.stats["map_used"] > 0.7 * len(matcher.asked) > 20
+    assert r.p95_m < 10
+    assert r.within_claimed > 0.8

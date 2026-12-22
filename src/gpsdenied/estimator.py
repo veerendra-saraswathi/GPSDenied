@@ -43,6 +43,25 @@ class Estimator(Protocol):
 
 
 @dataclass(frozen=True)
+class MapMatch:
+    east_m: float  # where the patch's centre lies on the map
+    north_m: float
+    sigma_m: float  # one axis; allow for errors that last from one match to the next
+
+
+class MapMatcher(Protocol):
+    """Finds a levelled, north-up thermal patch on a map of the matcher's own.
+
+    It reports position only. The learned matcher tried so far does not notice a turned patch,
+    and passing on its "no turn" as a measurement locked heading errors in."""
+
+    px: int  # patch size it wants
+    gsd_m: float
+
+    def match(self, patch: np.ndarray, east_m: float, north_m: float) -> MapMatch | None: ...
+
+
+@dataclass(frozen=True)
 class EkfConfig:
     output_hz: float = 10.0
     use_vo: bool = True
@@ -69,14 +88,16 @@ class EkfConfig:
     map_min_distinct: float = 1.3
     map_yaw_sigma: float = math.radians(0.7)
     map_max_search_m: float = 450.0
+    matcher_min_cover: float = 0.85  # part of the patch a MapMatcher needs to see
     gate: float = 13.8  # chi-square, about 0.3 % for 3 degrees of freedom
 
 
 class ThermalInertialEkf:
     def __init__(self, camera: Camera, reference: GeoGrid, dem: GeoGrid, frame: LocalFrame, init: InitialState,
-                 config: EkfConfig | None = None):
+                 config: EkfConfig | None = None, matcher: MapMatcher | None = None):
         self.camera, self.reference, self.dem, self.frame = camera, reference, dem, frame
         self.cfg = config or EkfConfig()
+        self.matcher = matcher  # None: correlate with `reference`
         self.x = np.zeros(N)
         self.x[P] = np.array(frame.to_local(init.lat_deg, init.lon_deg, init.alt_m), dtype=float)
         self.x[V] = init.vel_enu
@@ -238,6 +259,21 @@ class ThermalInertialEkf:
     def _match_map(self, t: float, counts: np.ndarray, rpy: np.ndarray, agl: float) -> None:
         cfg = self.cfg
         view, J, _ = self._view()
+        if self.matcher is not None:
+            # In a turn the camera looks to one side: match the ground it sees, not the ground below.
+            axis = -self.R[:, 2]
+            aside = agl * axis[:2] / max(-axis[2], 0.5)
+            patch, cover = orthorectify(self.camera, counts, rpy, agl, self.matcher.gsd_m, self.matcher.px, aside)
+            found = None
+            if cover > self.cfg.matcher_min_cover:
+                found = self.matcher.match(np.where(np.isfinite(patch), patch, np.nanmean(patch)), *(view + aside))
+            if found is None:
+                self.stats["map_weak"] += 1
+                return
+            r = np.array([found.east_m - view[0] - aside[0], found.north_m - view[1] - aside[1]])
+            J[0, PHI_U], J[1, PHI_U] = -aside[1], aside[0]  # a heading error swings the spot looked at
+            self._use_match(t, r, J, found.sigma_m)
+            return
         gsd = self.reference.gsd_m
         spread = J @ self.C @ J.T
         sigma = math.sqrt(max(spread[0, 0], spread[1, 1]))
@@ -260,18 +296,21 @@ class ThermalInertialEkf:
         if m.score < cfg.map_min_score or m.distinct < cfg.map_min_distinct:
             self.stats["map_weak"] += 1
             return
-        H = np.zeros((3, N))
-        H[:2] = J
-        H[2, PHI_U] = 1.0
         lo, mid, hi = (x.score for x in matches)
         if best == 1:
             turn, turn_sigma = 0.5 * step * (lo - hi) / (lo - 2 * mid + hi), cfg.map_yaw_sigma
         else:
             turn, turn_sigma = (best - 1) * step, step
         found = np.array([e0 + m.col * gsd, n0 - m.row * gsd])
-        r = np.array([*(found - view), turn])
-        R = np.diag([cfg.map_sigma_m**2, cfg.map_sigma_m**2, turn_sigma**2])
-        if self._update(r, H, R, gate=cfg.gate):
+        self._use_match(t, np.array([*(found - view), turn]), J, cfg.map_sigma_m, turn_sigma)
+
+    def _use_match(self, t: float, r: np.ndarray, J: np.ndarray, sigma: float, turn_sigma: float | None = None) -> None:
+        """Correct with a match: r is (east, north[, heading]) found minus expected."""
+        H, var = J, [sigma**2, sigma**2]
+        if turn_sigma is not None:
+            H = np.vstack([J, np.eye(N)[PHI_U]])
+            var.append(turn_sigma**2)
+        if self._update(r, H, np.diag(var), gate=self.cfg.gate):
             self.stats["map_used"] += 1
             self.last_absolute = t
             self.rejected.clear()

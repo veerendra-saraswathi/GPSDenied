@@ -25,7 +25,7 @@ def tensor(a):
     return torch.from_numpy(np.ascontiguousarray(a)).cuda().float() / 255
 
 
-def sthn(code: Path, weights: Path):
+def load_sthn(code: Path, weights: Path):
     sys.path.insert(0, str(code))
     sys.modules.setdefault("wandb", types.ModuleType("wandb"))  # their training logger, imported but not used here
     from safetensors.torch import load_file
@@ -33,7 +33,11 @@ def sthn(code: Path, weights: Path):
 
     net = STHN(json.loads((weights / "config.json").read_text())["model_config"])
     net.load_state_dict(load_file(weights / "model.safetensors"))
-    net.cuda().eval()
+    return net.cuda().eval()
+
+
+def sthn(code: Path, weights: Path):
+    net = load_sthn(code, weights)
 
     def match(query, window):
         q = tensor(grey(query))[None, None].expand(1, 3, -1, -1)
@@ -67,6 +71,7 @@ def main():
     ap.add_argument("--xfeat", action="store_true")
     ap.add_argument("--search", type=int, default=512)
     ap.add_argument("--count", type=int, default=1000)
+    ap.add_argument("--shard", type=int, nargs=2, default=(0, 1), metavar=("K", "N"), help="do every Nth picture, from the Kth")
     ap.add_argument("--json", type=Path)
     a = ap.parse_args()
     methods = {f"sthn-{w.name}": sthn(a.sthn, w) for w in a.weights}
@@ -75,7 +80,7 @@ def main():
     pairs = Pairs(a.queries, a.satellite, a.search, (MAP_PX - QUERY_PX) // 2)
     rows, spent = [], dict.fromkeys(methods, 0.0)
     with torch.inference_mode():
-        for i in np.unique(np.linspace(0, len(pairs) - 1, min(a.count, len(pairs))).astype(int)):
+        for i in np.unique(np.linspace(0, len(pairs) - 1, min(a.count, len(pairs))).astype(int))[a.shard[0] :: a.shard[1]]:
             item = pairs.get(int(i))
             if item is None:
                 continue
@@ -84,7 +89,9 @@ def main():
                 t = time.perf_counter()
                 r, c, score, distinct = match(query, window)
                 spent[name] += time.perf_counter() - t
-                rows.append({"i": int(i), "method": name, "error_m": float(np.hypot(r - truth[0], c - truth[1])), "score": score, "distinct": distinct})
+                rows.append(
+                    {"i": int(i), "method": name, "error_m": float(np.hypot(r - truth[0], c - truth[1])), "down_m": float(r - truth[0]), "right_m": float(c - truth[1]), "score": score, "distinct": distinct}
+                )
     summary = summarise(rows)
     show(summary)
     for name, s in spent.items():
