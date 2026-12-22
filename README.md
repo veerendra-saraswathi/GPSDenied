@@ -85,6 +85,10 @@ from a public data set) with a real satellite map, 95 % of fixes were within 9 t
 in the table above fails there. Motion and sensor errors were still simulated, and part of the error is the
 data set's own maps being out of line with each other, so it cannot settle a 10 m requirement.
 
+The filter now allows for a map that is out by a few metres, so the error it claims is closer to the error it
+has. In three further flights the claimed 95 % circle held 83, 90 and 100 % of the time, against 18 to 69 %
+before. The aim is 95 % on every flight, so this is not finished either.
+
 ## Run it
 
 Needs [uv](https://docs.astral.sh/uv/).
