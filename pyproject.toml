@@ -10,7 +10,7 @@ dependencies = ["numpy>=2.1"]
 gpsdenied = "gpsdenied.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.9"]
+dev = ["pytest>=8", "ruff>=0.9", "h5py>=3.12", "pillow>=11"]
 
 [build-system]
 requires = ["hatchling"]
