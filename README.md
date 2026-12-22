@@ -67,7 +67,7 @@ autopilot can tell a good fix from a guess.
 The sensor set, weights and open questions are in the
 [sensor trade study](docs/sensor-trade-study.md): about 236 g of the 500 g allowed.
 
-## Results so far: simulation only
+## Results so far
 
 | 30-minute simulated night flights, terrain not used in tuning | 95 % of fixes within | Worst error | Rate |
 |---|---|---|---|
@@ -79,10 +79,11 @@ If the camera sees nothing for 60 seconds, the error grows to 15-27 m.
 
 Full tables, stress tests and what the simulation leaves out: [docs/results.md](docs/results.md).
 
-**These numbers do not show that the method works on real terrain.** The simulated map and
-the simulated night scene come from the same generator. Matching real night thermal images
-to a real map, above all a daytime satellite map, is the main technical risk, and milestone
-M1 exists to test it first.
+**On real night images the target is not met yet.** Flown over real thermal ground (desert, stitched
+from a public data set) with a real satellite map, 95 % of fixes were within 9 to 15 m over 30 minutes, and
+13 to 18 m with the settings chosen beforehand. That uses a published trained matcher; the correlation used
+in the table above fails there. Motion and sensor errors were still simulated, and part of the error is the
+data set's own maps being out of line with each other, so it cannot settle a 10 m requirement.
 
 ## Run it
 

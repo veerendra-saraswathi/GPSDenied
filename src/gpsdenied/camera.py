@@ -110,15 +110,15 @@ def render(
     return np.clip(counts, 0, 16383).astype(np.uint16)
 
 
-def orthorectify(camera: Camera, counts: np.ndarray, rpy, agl_m: float, gsd_m: float, m_px: int):
+def orthorectify(camera: Camera, counts: np.ndarray, rpy, agl_m: float, gsd_m: float, m_px: int, centre=(0.0, 0.0)):
     """Resample a frame onto a north-up ground patch of m_px x m_px at gsd_m, centred on the
-    nadir point, assuming flat ground agl_m below. This removes attitude and altitude from
+    nadir point (or `centre` metres east and north of it), assuming flat ground agl_m below. This removes attitude and altitude from
     the image so frames compare with each other and with the map. Returns (patch in kelvin,
     fraction of the patch the frame covered)."""
     R = rot_zyx(*rpy)
     k = (np.arange(m_px) - (m_px - 1) / 2) * gsd_m
-    d_e = np.broadcast_to(k[None, :], (m_px, m_px))
-    d_n = np.broadcast_to(-k[:, None], (m_px, m_px))
+    d_e = np.broadcast_to(k[None, :], (m_px, m_px)) + centre[0]
+    d_n = np.broadcast_to(-k[:, None], (m_px, m_px)) + centre[1]
     d_nav = np.stack([d_e, d_n, np.full((m_px, m_px), -agl_m)], axis=-1)
     d_b = d_nav @ R  # R^T applied to each row vector
     z = -d_b[..., 2]

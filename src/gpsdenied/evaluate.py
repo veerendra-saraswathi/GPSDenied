@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 import numpy as np
 
 from .dataset import Dataset
-from .estimator import EkfConfig, ThermalInertialEkf
+from .estimator import EkfConfig, MapMatcher, ThermalInertialEkf
 from .events import PositionFix, ThermalFrame
 
 REQUIRED_M = 10.0
@@ -43,8 +43,9 @@ class Report:
         return {**asdict(self), "passed": self.passed}
 
 
-def run(data: Dataset, config: EkfConfig | None = None) -> tuple[list[PositionFix], float, np.ndarray, dict]:
-    est = ThermalInertialEkf(data.camera_model, data.reference_grid, data.dem_grid, data.frame, data.initial_state, config)
+def run(data: Dataset, config: EkfConfig | None = None, matcher: MapMatcher | None = None) -> tuple[list[PositionFix], float, np.ndarray, dict]:
+    est = ThermalInertialEkf(data.camera_model, data.reference_grid, data.dem_grid, data.frame, data.initial_state, config,
+                            matcher)
     fixes: list[PositionFix] = []
     frame_ms: list[float] = []
     busy = 0.0
@@ -68,8 +69,8 @@ def horizontal_errors(data: Dataset, fixes: list[PositionFix]) -> np.ndarray:
     return np.hypot(e - te, n - tn)
 
 
-def evaluate(data: Dataset, config: EkfConfig | None = None) -> Report:
-    fixes, busy, frame_ms, stats = run(data, config)
+def evaluate(data: Dataset, config: EkfConfig | None = None, matcher: MapMatcher | None = None) -> Report:
+    fixes, busy, frame_ms, stats = run(data, config, matcher)
     err = horizontal_errors(data, fixes)
     t = np.array([f.t for f in fixes])
     claimed = np.array([f.sigma_h_m for f in fixes]) * 2.448  # 95 % radius of a circular Gaussian
