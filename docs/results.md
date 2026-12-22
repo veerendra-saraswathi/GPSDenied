@@ -175,3 +175,36 @@ Two things learned about the matcher on the validation grounds:
 - It needs 512 m of ground in view, so these flights use a 75 degree lens at 380 to 480 m. Lower flight needs another matcher.
 
 Over all 24,972 test pictures far enough from the edge of the map (start wrong by up to 128 m), the matcher alone has a median error of 6.0 m, 78.5 % within 10 m and 99.7 % within 25 m.
+
+## An honest claimed error (2026-12-22): much better, still short on two of three grounds
+
+The filter above was too sure of itself because a map that is out of line by a few metres makes every match wrong in the same direction, and the filter took them for independent. It now carries the map's shift as two more states. Nothing on board can tell the shift from the position, so the purpose is an honest claim, not a smaller error.
+
+On the validation grounds the matcher's error was measured every 80 m (`scripts/match_errors.py grid`). It is mostly a steady shift: 3 to 6 m on average, hardly changing over a kilometre. Six 15-minute flights over those grounds, with the measured errors standing in for the matcher, compared how much shift to allow for on each axis:
+
+| Shift allowed | Changing over | Typical claim (95 % radius) | Claim held, worst flight | Best flight |
+|---|---|---|---|---|
+| 0 m |  | 5.3-5.6 m | 18% | 93% |
+| 3 m | 1 km | 7.8-7.9 m | 59% | 100% |
+| 3 m | 5 km | 8.5-8.7 m | 84% | 100% |
+| 5 m | 1 km | 10.2-10.3 m | 81% | 100% |
+| 5 m | 5 km | 11.7-11.9 m | 99% | 100% |
+| 7 m | 1 km | 12.3-12.6 m | 95% | 100% |
+| 7 m | 5 km | 14.5-14.7 m | 100% | 100% |
+
+The rule, set before looking: the smallest allowance whose claim holds at least 95 % of the time on every flight. That is 5 m over 5 km, committed (b7a2698) before the flights below.
+
+One 30-minute flight over each test ground, a new seed, the trained matcher itself:
+
+| Ground | Seed | 95 % of fixes within | Worst | Within 10 m | Within claimed 95 % | Before, other seeds: 95 % within, claim held |
+|---|---|---|---|---|---|---|
+| test0 | 301 | 14.2 m | 16 m | 66% | 83% | 14.4-14.6 m, 18-24% |
+| test1 | 301 | 7.7 m | 14 m | 99% | 100% | 11.7-12.8 m, 33-35% |
+| test2 | 301 | 15.5 m | 20 m | 83% | 90% | 9.1-12.2 m, 56-69% |
+
+- **The claim holds on one ground of three.** On the other two it holds less often than the 95 % it promises, though far more often than before.
+- The likely reason is a map further out of line than the practice grounds showed: on test0 the two maps differ by up to about 12 m. The allowance has not been raised to make these flights pass.
+- The test grounds had been looked at before, in the section above, so this is not a first look at unseen ground. Only the flights are new.
+- One flight a ground, so the change in the 95 % error is not evidence of better accuracy.
+- **All three count as failed.** Two exceed 10 m. The third, on test1, is within 10 m but was computed slower than real time (0.76 x), on a laptop processor without a GPU running two flights at once. Timing on a Jetson is still to be done.
+- For use elsewhere the allowance is a property of the map, and has to be measured for each map source against surveyed points.
