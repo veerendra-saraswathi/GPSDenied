@@ -98,3 +98,43 @@ What this does and does not show:
 - The estimator still uses `current`. Nothing in the flight results above has changed.
 
 Run with `scripts/pairs_benchmark.py`; the pictures are not in this repository because the publisher states no licence.
+
+## Real night thermal against a real satellite map (2026-12-22)
+
+Boson-nighttime test split (Xiao et al., RA-L 2024): thermal pictures of 512 x 512 m of desert, matched one at a time to a daytime Bing satellite image from a position that is wrong by up to 128 m or 512 m on each axis. 940 and 936 pictures evenly spaced through the split, the same ones for every method. This is matching alone: no filter, no motion.
+
+| Start wrong by up to | Method | Median error | 95 % within | Within 10 m | Within 25 m |
+|---|---|---|---|---|---|
+| 128 m | current-192m | 191.1 m | 398 m | 4% | 15% |
+| 128 m | current-512m | 26.0 m | 187 m | 8% | 47% |
+| 128 m | edges-192m | 224.3 m | 402 m | 6% | 10% |
+| 128 m | edges-512m | 15.8 m | 226 m | 30% | 57% |
+| 128 m | sthn-one-stage | 9.1 m | 20 m | 57% | 98% |
+| 128 m | sthn-two-stages | 6.0 m | 15 m | 79% | 100% |
+| 128 m | xfeat | 621.1 m | 859 m | 6% | 13% |
+| 512 m | current-192m | 559.7 m | 1113 m | 3% | 9% |
+| 512 m | current-512m | 29.9 m | 799 m | 7% | 39% |
+| 512 m | edges-192m | 593.8 m | 1132 m | 5% | 7% |
+| 512 m | edges-512m | 256.2 m | 922 m | 23% | 38% |
+| 512 m | sthn-one-stage | 12.7 m | 339 m | 37% | 78% |
+| 512 m | sthn-two-stages | 6.5 m | 245 m | 72% | 91% |
+| 512 m | xfeat | 636.1 m | 1132 m | 7% | 17% |
+
+`current` is what the estimator uses, `edges` correlates edge strength; 192m and 512m are the ground covered. `sthn` is the dataset authors' trained matcher, `xfeat` a general learned matcher.
+
+What this shows:
+
+- **The estimator's present matching does not work on this terrain.** Its simulated flight results do not carry over to a real map like this one.
+- The two-stage trained matcher does work, and holds up when the start is 512 m wrong.
+- Edge matching, best on the drone pairs above, is far from enough here.
+- Covering more ground matters: every correlation method is much worse at 192 m than at 512 m.
+
+What it does not show:
+
+- STHN was trained on neighbouring ground from the same flights, camera and nights. Expect worse somewhere new; how much worse is not measured.
+- The pictures are cut from stitched, levelled thermal maps, not raw frames. Heading and scale are already right.
+- "Truth" is only as good as that stitching, so part of the last few metres may be the reference, not the matcher.
+- One area and one kind of terrain. XFeat was given a wider map than the 128 m correlation searches.
+- STHN takes 63 ms a match on an RTX 4090. It has not been timed on a Jetson.
+
+Run with `python -m gpsdenied.realdata` and `scripts/boson_learned.py`. The images are not in this repository.

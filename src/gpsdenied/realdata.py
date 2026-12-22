@@ -1,7 +1,7 @@
 """Map matching on real night thermal images: how often it finds the right place, and how far off.
 
-Reads the Boson-nighttime layout (Xiao et al., RA-L 2024): thermal crops of 512 x 512 px at
-about 1 m per pixel in `<split>_queries.h5`, each named `@row@col` for its centre on one large
+Reads the Boson-nighttime layout (Xiao et al., RA-L 2024): thermal crops of 768 x 768 px at
+about 1 m per pixel, of which the centre 512 are matched, in `<split>_queries.h5`, each named `@row@col` for its centre on one large
 satellite image. For every query a search window is cut from the satellite image around a
 deliberately wrong prior position, and each method says where the query lies in it.
 
@@ -104,7 +104,10 @@ class Pairs:
         r, c = self.centres[i].astype(int) - off  # the window's centre: the wrong prior
         if r < half or c < half or r + half > self.map.shape[0] or c + half > self.map.shape[1]:
             return None
-        return self.h5["image_data"][i], self.map[r - half : r + half, c - half : c + half], off + self.margin
+        query = self.h5["image_data"][i]
+        cut = (query.shape[0] - QUERY_PX) // 2  # stored larger than the part that is matched
+        query = query[cut : cut + QUERY_PX, cut : cut + QUERY_PX]
+        return query, self.map[r - half : r + half, c - half : c + half], off + self.margin
 
 
 _pairs: Pairs | None = None

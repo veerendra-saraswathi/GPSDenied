@@ -26,7 +26,7 @@ def files(tmp_path_factory):
     centres = rng.integers(400, 1200, (6, 2))
     with h5py.File(d / "q.h5", "w") as f:
         f["image_name"] = [f"@{r}@{c}".encode() for r, c in centres]
-        f["image_data"] = np.stack([night[r - 256 : r + 256, c - 256 : c + 256] for r, c in centres])
+        f["image_data"] = np.stack([night[r - 384 : r + 384, c - 384 : c + 384] for r, c in centres])
     return d
 
 
