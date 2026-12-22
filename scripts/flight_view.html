@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night flight without GPS</title>
+<style>
+:root{color-scheme:dark;--bg:#111;--panel:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--real:#338ced;--est:#e76624;--blind:#00a888}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+main{max-width:1400px;margin:auto;padding:16px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr) 300px}
+header,.bar,.chart{grid-column:1/-1}h1{font-size:20px;margin:0 0 2px}p{margin:0;color:var(--soft)}
+h2{font-size:13px;margin:0 0 6px;font-weight:600}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px}
+canvas,img{display:block;width:100%;border-radius:4px}#map{flex:1;min-height:560px;height:560px;cursor:grab;touch-action:none}#map:active{cursor:grabbing}
+.mapbox{display:flex;flex-direction:column}.side{display:grid;gap:12px;align-content:start}#cam,#near{aspect-ratio:1}#err{height:170px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}.bar input[type=range]{accent-color:#9c9c9c}
+#at{flex:1;min-width:180px}button,select{background:#2a2a2a;color:var(--ink);border:1px solid #444;border-radius:6px;padding:6px 12px;font:inherit}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--ink)}
+label{display:inline-flex;gap:6px;align-items:center}.key i{display:inline-block;width:18px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.num{font-variant-numeric:tabular-nums}#big{font-size:26px;font-weight:600}.key{display:flex;flex-wrap:wrap;gap:4px 16px;margin-bottom:8px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}#map{min-height:420px;height:420px}.side{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){.side{grid-template-columns:minmax(0,1fr)}#mix{width:90px;min-width:0}}
+</style></head><body><main>
+<header><h1>Night flight without GPS</h1><p id="about"></p></header>
+<div class="bar panel"><button id="play">Play</button>
+<label>Speed <select id="speed"><option value="1">1×</option><option value="10" selected>10×</option><option value="30">30×</option></select></label>
+<input id="at" type="range" min="0" step="1" value="0" aria-label="Time in flight"><span class="num" id="clock"></span>
+<label>Satellite <input id="mix" type="range" min="0" max="1" step="0.05" value="0.5" aria-label="Satellite to night thermal"> Night thermal</label>
+<label><input id="follow" type="checkbox"> Follow drone</label><button id="fit">Whole flight</button></div>
+<div class="panel mapbox"><div class="key"><span><i style="background:var(--real)"></i>Real path</span><span><i style="background:var(--est)"></i>Found from night images</span>
+<label><input id="showBlind" type="checkbox"><span><i style="background:var(--blind)"></i>Without map matching</span></label></div>
+<canvas id="map" tabindex="0" aria-label="Map of the flight. Drag to move, scroll to zoom."></canvas></div>
+<div class="side"><div class="panel"><h2>What the night camera sees</h2><img id="cam" alt="Thermal picture from the drone at this moment"></div>
+<div class="panel"><h2>Close-up, 100 m across</h2><canvas id="near"></canvas><p style="margin-top:6px">Ring: 10 m around the real position</p></div>
+<div class="panel"><h2>Error now</h2><div id="big" class="num"></div><p class="num" id="said"></p></div></div>
+<div class="panel chart"><h2>Position error through the flight, in metres</h2><canvas id="err" aria-label="Error over time"></canvas><p class="num" id="sum" style="margin-top:6px"></p></div>
+</main><script>
+const F=/*FLIGHT*/null,$=i=>document.getElementById(i),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim()
+const C={real:css('--real'),est:css('--est'),blind:css('--blind')},N=F.t.length
+const gap=(a,i)=>Math.hypot(a[i][0]-F.truth[i][0],a[i][1]-F.truth[i][1]),E=F.t.map((_,i)=>gap(F.est,i)),B=F.t.map((_,i)=>gap(F.blind,i))
+const q=(a,p)=>[...a].sort((x,y)=>x-y)[Math.floor(p*(a.length-1))],sat=new Image,night=new Image
+let i=0,playing=false,last=0,acc=0,hover=null,view={x:0,y:0,k:1},whole=true
+const mmss=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`
+const path=F.truth.reduce((s,p,k)=>k?s+Math.hypot(p[0]-F.truth[k-1][0],p[1]-F.truth[k-1][1]):0,0)
+$('about').textContent=`${(path/1000).toFixed(1)} km in ${Math.round(F.t[N-1]/60)} minutes. Real: the night thermal ground and the satellite map. Simulated: the drone's motion and its sensors.`
+$('sum').textContent=`With map matching: half of the time within ${q(E,.5).toFixed(1)} m, 95 % within ${q(E,.95).toFixed(1)} m (target: 95 % within 10 m). Without it: 95 % within ${q(B,.95).toFixed(0)} m, not in this chart.`
+$('at').max=N-1
+function ctx(c){const d=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}
+ const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return[g,w,h]}
+// view: east and north at the centre of the canvas, k pixels per metre
+function fit(){whole=true;const c=$('map'),e=F.truth.map(p=>p[0]),n=F.truth.map(p=>p[1]),a=Math.min(...e),b=Math.max(...e),s=Math.min(...n),t=Math.max(...n)
+ view={x:(a+b)/2,y:(s+t)/2,k:Math.min(c.clientWidth/(b-a+600),c.clientHeight/(t-s+600))}}
+function ground(g,w,h,v){const X=(F.west-v.x)*v.k+w/2,Y=(v.y-F.north)*v.k+h/2,W=F.w*F.step*v.k,H=F.h*F.step*v.k,m=+$('mix').value
+ g.globalAlpha=1;g.drawImage(sat,X,Y,W,H);g.globalAlpha=m;g.drawImage(night,X,Y,W,H);g.globalAlpha=1}
+function line(g,w,h,v,a,from,to,color){const go=()=>{g.beginPath();for(let k=from;k<=to;k+=(to-from>3000?4:1)){const x=(a[k][0]-v.x)*v.k+w/2,y=(v.y-a[k][1])*v.k+h/2;k===from?g.moveTo(x,y):g.lineTo(x,y)}g.stroke()}
+ g.lineJoin='round';g.strokeStyle='#000b';g.lineWidth=4.5;go();g.strokeStyle=color;g.lineWidth=2;go()}
+function dot(g,w,h,v,p,color){const x=(p[0]-v.x)*v.k+w/2,y=(v.y-p[1])*v.k+h/2;g.beginPath();g.arc(x,y,6,0,7);g.fillStyle=color;g.fill();g.lineWidth=2;g.strokeStyle='#fff';g.stroke();return[x,y]}
+function draw(){
+ if($('follow').checked){view.x=F.truth[i][0];view.y=F.truth[i][1]}
+ let[g,w,h]=ctx($('map'));g.save();g.globalAlpha=1;ground(g,w,h,view)
+ g.globalAlpha=.45;line(g,w,h,view,F.truth,0,N-1,C.real);g.globalAlpha=1
+ if($('showBlind').checked){line(g,w,h,view,F.blind,0,i,C.blind);dot(g,w,h,view,F.blind[i],C.blind)}
+ line(g,w,h,view,F.truth,0,i,C.real);line(g,w,h,view,F.est,0,i,C.est);dot(g,w,h,view,F.truth[i],C.real);dot(g,w,h,view,F.est[i],C.est)
+ let m=[10,20,50,100,200,500,1000,2000].filter(s=>s*view.k<160).pop()||10;g.fillStyle='#000a';g.fillRect(10,h-36,m*view.k+20,26);g.fillStyle='#fff';g.fillRect(20,h-17,m*view.k,2)
+ g.font='12px system-ui';g.fillText(m<1000?m+' m':m/1000+' km',20,h-21);g.restore()
+ ;[g,w,h]=ctx($('near'));const v={x:F.truth[i][0],y:F.truth[i][1],k:w/100};ground(g,w,h,v);const s=Math.max(0,i-100)
+ g.beginPath();g.arc(w/2,h/2,10*v.k,0,7);g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke()
+ line(g,w,h,v,F.truth,s,i,C.real);line(g,w,h,v,F.est,s,i,C.est);dot(g,w,h,v,F.truth[i],C.real);dot(g,w,h,v,F.est[i],C.est)
+ let f=0;while(f+1<F.frameT.length&&F.frameT[f+1]<=F.t[i])f++;if($('cam').src!==F.frames[f])$('cam').src=F.frames[f]
+ $('big').textContent=E[i].toFixed(1)+' m';$('said').textContent=`The software believes it is within ${(F.est[i][2]*2.448).toFixed(1)} m`
+ $('clock').textContent=`${mmss(F.t[i])} of ${mmss(F.t[N-1])}`;$('at').value=i;chart()}
+const X=(k,w)=>34+(w-44)*k/(N-1)
+function chart(){const[g,w,h]=ctx($('err')),top=Math.max(20,Math.ceil(Math.max(...E.filter((_,k)=>k%5===0))/10)*10),y=v=>h-20-(h-30)*v/top;g.font='12px system-ui';g.lineWidth=1
+ for(let v=0;v<=top;v+=10){g.strokeStyle=v===10?'#efefef':css('--line');g.setLineDash(v===10?[5,4]:[]);g.beginPath();g.moveTo(34,y(v));g.lineTo(w-10,y(v));g.stroke();g.fillStyle='#9c9c9c';g.textAlign='right';g.fillText(v,28,y(v)+4)}
+ g.setLineDash([]);g.textAlign='center';for(let t=0;t<=F.t[N-1];t+=60)g.fillText(t/60+' min',X(t/F.t[N-1]*(N-1),w),h-4)
+ g.strokeStyle=C.est;g.lineWidth=2;g.beginPath();E.forEach((v,k)=>k?g.lineTo(X(k,w),y(v)):g.moveTo(X(k,w),y(v)));g.stroke()
+ g.textAlign='right';g.fillStyle='#efefef';g.fillText('10 m target',w-12,y(10)-5)
+ const k=hover??i;g.strokeStyle='#efefef';g.lineWidth=1;g.beginPath();g.moveTo(X(k,w),8);g.lineTo(X(k,w),h-20);g.stroke()
+ if(hover!==null){const s=`${mmss(F.t[k])}: ${E[k].toFixed(1)} m`,r=X(k,w)>w-120;g.fillStyle='#000c';g.fillRect(X(k,w)+(r?-108:8),6,100,20);g.fillStyle='#efefef';g.textAlign='left';g.fillText(s,X(k,w)+(r?-102:14),20)}}
+function tick(now){if(!playing)return;acc+=(now-last)/1000*$('speed').value*10;last=now;const s=Math.floor(acc);acc-=s;i=Math.min(N-1,i+s);if(i===N-1)stop();draw();requestAnimationFrame(tick)}
+function stop(){playing=false;$('play').textContent='Play'}
+$('play').onclick=()=>{if(playing){stop();return}if(i===N-1)i=0;playing=true;$('play').textContent='Pause';last=performance.now();requestAnimationFrame(tick)}
+$('at').oninput=e=>{i=+e.target.value;draw()};for(const x of['mix','follow','showBlind'])$(x).oninput=draw
+$('follow').onchange=()=>{whole=false;if($('follow').checked)view.k=Math.max(view.k,.8);draw()}
+$('fit').onclick=()=>{$('follow').checked=false;fit();draw()}
+const M=$('map');M.onpointerdown=e=>{M.setPointerCapture(e.pointerId);$('follow').checked=false}
+M.onpointermove=e=>{if(!e.buttons)return;whole=false;view.x-=e.movementX/view.k;view.y+=e.movementY/view.k;draw()}
+function zoom(f,px,py){const k=Math.min(20,Math.max(.03,view.k*f)),r=1/view.k-1/k;view.x+=px*r;view.y-=py*r;view.k=k;whole=false;draw()}
+M.addEventListener('wheel',e=>{e.preventDefault();const b=M.getBoundingClientRect(),f=$('follow').checked;zoom(Math.exp(-e.deltaY/400),f?0:e.clientX-b.left-b.width/2,f?0:e.clientY-b.top-b.height/2)},{passive:false})
+M.onkeydown=e=>{if('+=-'.includes(e.key))zoom(e.key==='-'?.8:1.25,0,0)}
+const at=e=>{const b=$('err').getBoundingClientRect();return Math.max(0,Math.min(N-1,Math.round((e.clientX-b.left-34)/(b.width-44)*(N-1))))}
+$('err').onpointermove=e=>{hover=at(e);chart()};$('err').onpointerleave=()=>{hover=null;chart()};$('err').onclick=e=>{i=at(e);draw()}
+new ResizeObserver(()=>{if(!F||!sat.complete)return;if(whole)fit();draw()}).observe($('map'));sat.src=F.sat;night.src=F.night;Promise.all([sat.decode(),night.decode()]).then(()=>{fit();draw()})
+</script></body></html>

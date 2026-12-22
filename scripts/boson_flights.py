@@ -99,18 +99,16 @@ class Sthn:
         return MapMatch(float(east) - self.lean[0], float(north) - self.lean[1], self.sigma_m)
 
 
-def one(job):
+def prepare(a, name: str, seed: int):
+    """The sensor data of one flight, the satellite image, and the (row, col) of the local origin in it."""
     from PIL import Image
 
     from gpsdenied.camera import Camera
-    from gpsdenied.estimator import EkfConfig
-    from gpsdenied.evaluate import evaluate
     from gpsdenied.maps import GeoGrid
     from gpsdenied.realdata import grey, shrink
     from gpsdenied.simulate import SimConfig, simulate
     from gpsdenied.trajectory import fly
 
-    a, name, seed = job
     Image.MAX_IMAGE_PIXELS = None
     z = np.load(a.work / f"{name}.npz")
     m, (r0, r1, c0, c1) = z["m"], z["box"]
@@ -129,6 +127,15 @@ def one(job):
     e0, _, n0, _ = area.bounds
     truth = fly(area, a.duration, 50, np.random.default_rng([seed, 9]), (e0 + 30, n0 + 30), agl_range=tuple(a.agl), margin_m=30.0)
     data = simulate(SimConfig(seed=seed, duration_s=a.duration), (dem, ref, world), truth, Camera(320, a.hfov))
+    return data, sat, centre
+
+
+def one(job):
+    from gpsdenied.estimator import EkfConfig
+    from gpsdenied.evaluate import evaluate
+
+    a, name, seed = job
+    data, sat, centre = prepare(a, name, seed)
     out = []
     for mode, sigma in [(m, s) for m in a.modes for s in (a.sigma if m.startswith("sthn") else [0.0])]:
         matcher = Sthn(a.sthn, a.weights, sat, centre, sigma, a.lean if mode == "sthn" else (0.0, 0.0)) if mode.startswith("sthn") else None
