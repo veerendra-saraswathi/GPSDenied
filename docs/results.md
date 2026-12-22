@@ -69,3 +69,32 @@ About 38 times faster than real time on one core of an Intel laptop with other w
   440 m. The filter now integrates the gyros itself.
 - The altimeter against the elevation model gives a rough position alone: a 60 m start error
   fell to about 13 m in a minute without any map match.
+
+## Real thermal pictures against visible ones (2026-12-22)
+
+394 DroneVehicle pairs, 193 with a bright visible picture (day) and 201 dark (night). A random crop of the thermal picture is searched for in the whole visible picture. `current` is the high-pass correlation the estimator uses, `edges` correlates edge strength, `xfeat` is a learned matcher (Apache-2.0).
+
+| Crop | Light | Method | Within 10 px | Within 25 px |
+|---|---|---|---|---|
+| 192 px | day | current | 56% | 68% |
+| 192 px | day | edges | 69% | 77% |
+| 192 px | day | xfeat | 64% | 74% |
+| 192 px | night | current | 27% | 38% |
+| 192 px | night | edges | 58% | 68% |
+| 192 px | night | xfeat | 32% | 41% |
+| 384 px | day | current | 70% | 82% |
+| 384 px | day | edges | 89% | 99% |
+| 384 px | day | xfeat | 91% | 100% |
+| 384 px | night | current | 45% | 65% |
+| 384 px | night | edges | 92% | 98% |
+| 384 px | night | xfeat | 77% | 86% |
+
+What this does and does not show:
+
+- Errors are in pixels. The pairs have no map positions, so this says nothing about metres.
+- It is easier than a satellite map: same moment, same drone, same viewpoint.
+- Most day pairs (142 pictures) come from one road site, so the day figures rest on little variety.
+- The dark visible pictures are not map-like; a satellite map is taken in daylight. No pair here is night thermal against a daylight picture, which is the case that matters.
+- The estimator still uses `current`. Nothing in the flight results above has changed.
+
+Run with `scripts/pairs_benchmark.py`; the pictures are not in this repository because the publisher states no licence.
