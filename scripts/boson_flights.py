@@ -142,6 +142,10 @@ def one(job):
     from gpsdenied.evaluate import evaluate
 
     a, name, seed = job
+    if a.threads:
+        import torch
+
+        torch.set_num_threads(a.threads)
     data, sat, centre, _ = prepare(a, name, seed)
     out = []
     for mode, sigma, shift in [(m, s, d) for m in a.modes for s, d in (product(a.sigma, a.shift) if m.startswith("sthn") else [(0.0, 0.0)])]:
@@ -166,12 +170,14 @@ def main():
     ap.add_argument("--agl", type=float, nargs=2, default=(380, 480))
     ap.add_argument("--hfov", type=float, default=75.0, help="the matcher needs 512 m of ground in view")
     ap.add_argument("--sigma", type=float, nargs="+", default=[10.0], help="metres, each axis, trusted to one match; several to compare")
-    ap.add_argument("--shift", type=float, nargs="+", default=[0.0], help="metres, each axis, the map may be out by; several to compare")
-    ap.add_argument("--shift-length", type=float, default=1000.0, help="metres over which that changes")
+    ap.add_argument("--shift", type=float, nargs="+", default=[5.0],
+                    help="metres, each axis, the map may be out by; several to compare. Chosen on the validation grounds")
+    ap.add_argument("--shift-length", type=float, default=5000.0, help="metres over which that changes")
     ap.add_argument("--lean", type=float, nargs=2, default=(0.0, 0.0), metavar=("EAST", "NORTH"),
                     help="constant error to remove from matches, metres; -4.2 -1.4 fits the validation grounds but not the test grounds")
     ap.add_argument("--cover", type=float, default=0.85, help="part of the patch that must be in view")
     ap.add_argument("--modes", nargs="+", default=MODES, choices=MODES)
+    ap.add_argument("--threads", type=int, default=0, help="for the matcher on a CPU; 0: its own choice")
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--json", type=Path)
     a = ap.parse_args()
