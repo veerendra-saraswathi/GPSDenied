@@ -138,3 +138,40 @@ What it does not show:
 - STHN takes 63 ms a match on an RTX 4090. It has not been timed on a Jetson.
 
 Run with `python -m gpsdenied.realdata` and `scripts/boson_learned.py`. The images are not in this repository.
+
+## Flights over real thermal ground (2026-12-22): not yet within 10 m
+
+`scripts/boson_flights.py` stitches the pictures of one real flight back into one landscape and flies the simulator over it for 30 minutes. The thermal ground and the satellite map are real. The motion, the sensor errors and the camera noise are simulated, and the ground is taken as flat. The filter takes one match a second from the two-stage trained matcher.
+
+Settings were chosen on the validation grounds and committed (c9de3c9) before these flights. Figures are the error that 95 % of the 10 Hz fixes stay under; the target is 10 m.
+
+| Ground | Seed | Trained matcher | with lean removed | Old matching | No map | Worst (trained) | Within 10 m (trained) | Within claimed 95 % (trained) |
+|---|---|---|---|---|---|---|---|---|
+| test0 | 201 | 14.6 m | 17.6 m | 429.0 m | 1032.7 m | 19 m | 53% | 24% |
+| test0 | 202 | 14.4 m | 17.5 m | 297.7 m | 123.6 m | 16 m | 50% | 18% |
+| test1 | 201 | 12.8 m | 16.5 m | 101.0 m | 467.0 m | 21 m | 81% | 33% |
+| test1 | 202 | 11.7 m | 14.5 m | 62.8 m | 262.3 m | 14 m | 84% | 35% |
+| test2 | 201 | 12.2 m | 15.9 m | 181.2 m | 355.0 m | 15 m | 90% | 56% |
+| test2 | 202 | 9.1 m | 12.9 m | 60.6 m | 198.4 m | 12 m | 97% | 69% |
+
+- **The configuration chosen beforehand ("with lean removed") fails all six flights.** Without the lean correction, one of six passes.
+- The trained matcher keeps the error bounded for 30 minutes and over 6 km from the start. Without the map it grows to between 120 m and 1 km.
+- The filter is too sure of itself: far fewer than 95 % of fixes lie inside the circle it claims.
+
+Why the correction failed: on the validation grounds the matcher put positions 4 m too far west, and that was removed as a property of the matcher. On the test grounds they come out too far east instead.
+
+Part of this is the reference, not the matcher. Edge correlation, which shares nothing with the trained matcher, shows the same shift from west to east across the first test ground:
+
+| Columns of the map | 1500 | 3100 | 4700 | 6300 | 7900 |
+|---|---|---|---|---|---|
+| Trained matcher, metres east | 11.3 | 12.0 | 9.2 | 2.2 | 0.1 |
+| Edge correlation, metres east | 12.2 | 12.0 | 10.0 | 3.8 | -2.3 |
+
+So the stitched thermal map and the satellite image are out of line with each other by up to about 12 m there. The agreement is weaker on the other two test grounds, and there is none north to south. This was looked into after the scores were known, and no score has been adjusted for it. It means this data set cannot settle a 10 m requirement by itself: that needs ground truth from a survey-grade GPS log.
+
+Two things learned about the matcher on the validation grounds:
+
+- It does not sense rotation. Pictures turned by 8 degrees are reported as turned by 0.1. Feeding that back as a heading measurement locked heading errors in, so the filter now takes position only. Position stays good to about 5 degrees of turn.
+- It needs 512 m of ground in view, so these flights use a 75 degree lens at 380 to 480 m. Lower flight needs another matcher.
+
+Over all 24,972 test pictures far enough from the edge of the map (start wrong by up to 128 m), the matcher alone has a median error of 6.0 m, 78.5 % within 10 m and 99.7 % within 25 m.

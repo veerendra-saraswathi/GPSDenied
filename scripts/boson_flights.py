@@ -152,8 +152,8 @@ def main():
     ap.add_argument("--agl", type=float, nargs=2, default=(380, 480))
     ap.add_argument("--hfov", type=float, default=75.0, help="the matcher needs 512 m of ground in view")
     ap.add_argument("--sigma", type=float, nargs="+", default=[10.0], help="metres, each axis, trusted to one match; several to compare")
-    ap.add_argument("--lean", type=float, nargs=2, default=(-4.2, -1.4), metavar=("EAST", "NORTH"),
-                    help="constant error of the matcher to remove, metres; the default was measured on the validation flights")
+    ap.add_argument("--lean", type=float, nargs=2, default=(0.0, 0.0), metavar=("EAST", "NORTH"),
+                    help="constant error to remove from matches, metres; -4.2 -1.4 fits the validation grounds but not the test grounds")
     ap.add_argument("--cover", type=float, default=0.85, help="part of the patch that must be in view")
     ap.add_argument("--modes", nargs="+", default=MODES, choices=MODES)
     ap.add_argument("--jobs", type=int, default=3)
