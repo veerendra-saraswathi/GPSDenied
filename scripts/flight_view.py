@@ -5,6 +5,7 @@ what the camera saw. It contains pictures from the data set, so keep it out of t
 
   record  fly once with the learned matcher and once without a map, and keep both paths
   page    turn a recording into one HTML file
+  unity   write a recording as a folder that S.1sim's night flight replay reads
 """
 
 import argparse
@@ -61,15 +62,20 @@ def record(a):
     print(stats)
 
 
-def jpeg(img: np.ndarray, quality: int) -> str:
+def jpeg(img: np.ndarray, quality: int) -> bytes:
     from PIL import Image
 
     b = io.BytesIO()
     Image.fromarray(img).save(b, "JPEG", quality=quality)
-    return "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode()
+    return b.getvalue()
 
 
-def page(a):
+def inline(picture: bytes) -> str:
+    return "data:image/jpeg;base64," + base64.b64encode(picture).decode()
+
+
+def load(a):
+    """The recording, where its ground lies, and the pictures as JPEG: satellite, night ground, camera."""
     from PIL import Image
 
     Image.MAX_IMAGE_PIXELS = None
@@ -90,12 +96,17 @@ def page(a):
     for f in z["frames"]:
         lo, hi = np.percentile(f, (1, 99))
         frames.append(jpeg((np.clip((f - lo) / (hi - lo), 0, 1) * 255).astype(np.uint8), 75))
+    place = {"ground": str(z["ground"]), "seed": int(z["seed"]), "step": step,
+             "west": c0 - int(col), "north": int(row) - r0, "w": size[0], "h": size[1]}
+    return z, place, jpeg(np.asarray(sat), 82), jpeg(night, 82), frames
+
+
+def page(a):
+    z, place, sat, night, frames = load(a)
     r = lambda x: np.round(x, 1).tolist()
     flight = {
-        "ground": str(z["ground"]), "seed": int(z["seed"]), "step": step,
-        "west": c0 - int(col), "north": int(row) - r0, "w": size[0], "h": size[1],
-        "t": r(z["est"][:, 0]), "truth": r(truth), "est": r(z["est"][:, 1:]), "blind": r(z["blind"][:, 1:]),
-        "frameT": r(z["frame_t"]), "frames": frames, "sat": jpeg(np.asarray(sat), 82), "night": jpeg(night, 82),
+        **place, "t": r(z["est"][:, 0]), "truth": r(z["truth"]), "est": r(z["est"][:, 1:]), "blind": r(z["blind"][:, 1:]),
+        "frameT": r(z["frame_t"]), "frames": [inline(f) for f in frames], "sat": inline(sat), "night": inline(night),
     }
     html = (Path(__file__).parent / "flight_view.html").read_text().replace("/*FLIGHT*/null", json.dumps(flight))
     a.html.parent.mkdir(parents=True, exist_ok=True)
@@ -103,9 +114,26 @@ def page(a):
     print(a.html, f"{len(html) / 1e6:.1f} MB")
 
 
+def unity(a):
+    z, place, sat, night, frames = load(a)
+    a.folder.mkdir(parents=True, exist_ok=True)
+    columns = {"t": z["est"][:, 0]}
+    for name, table, keys in (("real", z["truth"], ("East", "North", "Up")), ("est", z["est"][:, 1:], ("East", "North", "Sigma")),
+                              ("blind", z["blind"][:, 1:], ("East", "North"))):
+        columns |= {name + k: table[:, i] for i, k in enumerate(keys)}
+    flight = {**place, "hfovDeg": a.hfov, "frameT": z["frame_t"], **columns}
+    text = json.dumps({k: np.round(v, 2).tolist() if isinstance(v, np.ndarray) else v for k, v in flight.items()})
+    (a.folder / "flight.json").write_text(text)
+    (a.folder / "satellite.jpg").write_bytes(sat)
+    (a.folder / "night.jpg").write_bytes(night)
+    for i, f in enumerate(frames):
+        (a.folder / f"camera-{i:04d}.jpg").write_bytes(f)
+    print(a.folder, len(frames), "camera pictures")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["record", "page"])
+    ap.add_argument("cmd", choices=["record", "page", "unity"])
     ap.add_argument("ground", nargs="?", default="test1", help="stitched ground, such as test1")
     ap.add_argument("--data", type=Path, required=True)
     ap.add_argument("--work", type=Path, required=True)
@@ -119,9 +147,10 @@ def main():
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--out", type=Path, default=Path("data/view/flight.npz"))
     ap.add_argument("--html", type=Path, default=Path("data/view/index.html"))
+    ap.add_argument("--folder", type=Path, default=Path("data/view/unity"))
     a = ap.parse_args()
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
-    {"record": record, "page": page}[a.cmd](a)
+    {"record": record, "page": page, "unity": unity}[a.cmd](a)
 
 
 if __name__ == "__main__":
