@@ -1,0 +1,25 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  OPENBLAS_NUM_THREADS: "1"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+      # Two short flights over full-size maps, scored against 10 m at 10 Hz. The 30-minute
+      # flights take minutes each: run them by hand and commit docs/results.
+      - run: uv run gpsdenied evaluate --seeds 21 22 --duration 120 --jobs 2

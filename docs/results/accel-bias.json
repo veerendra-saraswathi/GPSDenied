@@ -1,0 +1,83 @@
+[
+  {
+    "seed": 201,
+    "mode": "full",
+    "duration_s": 300.0,
+    "range_km": 7.453337983028291,
+    "path_km": 7.45333798302829,
+    "fixes": 3001,
+    "rate_hz": 10.0,
+    "max_gap_s": 0.10000000000002274,
+    "rms_m": 11.673962530906827,
+    "p50_m": 11.330647249998188,
+    "p95_m": 14.022947506329656,
+    "max_m": 15.300797233129735,
+    "within_10m": 0.03898700433188937,
+    "within_claimed": 0.019660113295568143,
+    "realtime_factor": 32.60216444328162,
+    "p99_event_ms": 19.08585400087759,
+    "stats": {
+      "map_used": 295,
+      "map_weak": 6,
+      "map_gated": 0,
+      "map_reset": 0,
+      "vo_used": 1499,
+      "vo_weak": 0
+    },
+    "passed": false
+  },
+  {
+    "seed": 202,
+    "mode": "full",
+    "duration_s": 300.0,
+    "range_km": 6.768594130228779,
+    "path_km": 6.768594130228777,
+    "fixes": 3001,
+    "rate_hz": 10.0,
+    "max_gap_s": 0.10000000000002274,
+    "rms_m": 5.757472578035464,
+    "p50_m": 5.799709417745995,
+    "p95_m": 7.053047922750398,
+    "max_m": 8.385690414369309,
+    "within_10m": 1.0,
+    "within_claimed": 0.2809063645451516,
+    "realtime_factor": 31.59741204146513,
+    "p99_event_ms": 20.003052006359212,
+    "stats": {
+      "map_used": 301,
+      "map_weak": 0,
+      "map_gated": 0,
+      "map_reset": 0,
+      "vo_used": 1499,
+      "vo_weak": 0
+    },
+    "passed": true
+  },
+  {
+    "seed": 203,
+    "mode": "full",
+    "duration_s": 300.0,
+    "range_km": 5.592930864020365,
+    "path_km": 5.592930864020365,
+    "fixes": 3001,
+    "rate_hz": 10.0,
+    "max_gap_s": 0.10000000000002274,
+    "rms_m": 1.930897219235181,
+    "p50_m": 1.7885764778835753,
+    "p95_m": 3.0147590377463467,
+    "max_m": 5.485302447741112,
+    "within_10m": 1.0,
+    "within_claimed": 1.0,
+    "realtime_factor": 34.58174002899084,
+    "p99_event_ms": 13.314716998138465,
+    "stats": {
+      "map_used": 301,
+      "map_weak": 0,
+      "map_gated": 0,
+      "map_reset": 0,
+      "vo_used": 1500,
+      "vo_weak": 0
+    },
+    "passed": true
+  }
+]
