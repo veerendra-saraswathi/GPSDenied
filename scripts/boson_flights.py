@@ -65,9 +65,9 @@ class Sthn:
         import torch
 
         sys.path.insert(0, str(Path(__file__).parent))
-        from boson_learned import load_sthn
+        from boson_learned import load_sthn, tensor
 
-        self.torch, self.net = torch, load_sthn(code, weights)
+        self.torch, self.tensor, self.net = torch, tensor, load_sthn(code, weights)
         self.sat, self.centre = satellite, centre  # centre: (row, col) of the local frame's origin
         self.sigma_m = sigma_m
         self.lean = lean  # constant error of the matcher (east, north), measured on other flights
@@ -81,10 +81,10 @@ class Sthn:
         c0 = round(self.centre[1] + east_m) - half
         if r0 < 0 or c0 < 0 or r0 + 2 * half > self.sat.shape[0] or c0 + 2 * half > self.sat.shape[1]:
             return None
-        grey = np.clip(126 + (patch - patch.mean()) / K_PER_GREY, 0, 255).astype(np.float32) / 255
+        grey = np.clip(126 + (patch - patch.mean()) / K_PER_GREY, 0, 255).astype(np.float32)
         with torch.inference_mode():
-            w = torch.from_numpy(self.sat[r0 : r0 + 2 * half, c0 : c0 + 2 * half].copy()).cuda().permute(2, 0, 1)[None].float() / 255
-            q = torch.from_numpy(grey).cuda()[None, None].expand(1, 3, -1, -1)
+            w = self.tensor(self.sat[r0 : r0 + 2 * half, c0 : c0 + 2 * half]).permute(2, 0, 1)[None]
+            q = self.tensor(grey)[None, None].expand(1, 3, -1, -1)
             d = self.net(w, q)[0].cpu().numpy()  # (x or y, corner row, corner col), 6 m per unit
         x, y = (d.mean((1, 2)) + 128) * self.map_px / 256 - 0.5
         right = (d[:, 0, 1] - d[:, 0, 0] + d[:, 1, 1] - d[:, 1, 0]) / 2 + (255, 0)

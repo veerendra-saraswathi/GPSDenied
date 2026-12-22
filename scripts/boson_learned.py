@@ -19,10 +19,11 @@ import torch
 from gpsdenied.realdata import QUERY_PX, Pairs, common_shift, grey, show, summarise
 
 MAP_PX = 1536
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 
 def tensor(a):
-    return torch.from_numpy(np.ascontiguousarray(a)).cuda().float() / 255
+    return torch.from_numpy(np.ascontiguousarray(a)).to(DEVICE).float() / 255
 
 
 def load_sthn(code: Path, weights: Path):
@@ -33,7 +34,7 @@ def load_sthn(code: Path, weights: Path):
 
     net = STHN(json.loads((weights / "config.json").read_text())["model_config"])
     net.load_state_dict(load_file(weights / "model.safetensors"))
-    return net.cuda().eval()
+    return net.to(DEVICE).eval()
 
 
 def sthn(code: Path, weights: Path):
