@@ -1,0 +1,28 @@
+{
+ "ground": "test1",
+ "seed": 301,
+ "duration_s": 1800,
+ "threads": 4,
+ "fixes": 18001,
+ "rate_hz": 10.0,
+ "late_p50_ms": 3.072,
+ "late_p99_ms": 7.237,
+ "late_max_ms": 116.269,
+ "missed": 3,
+ "p50_m": 3.716,
+ "p95_m": 7.556,
+ "max_m": 14.775,
+ "within_claimed": 0.999,
+ "matches": 1265,
+ "match_lag_p50_s": 1.0,
+ "match_lag_p95_s": 2.42,
+ "match_lag_max_s": 3.74,
+ "stats": {
+  "map_used": 1245,
+  "map_weak": 20,
+  "map_gated": 0,
+  "map_reset": 0,
+  "vo_used": 9000,
+  "vo_weak": 0
+ }
+}

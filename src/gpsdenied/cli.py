@@ -1,4 +1,4 @@
-"""gpsdenied simulate | run | evaluate"""
+"""gpsdenied simulate | run | live | evaluate"""
 
 from __future__ import annotations
 
@@ -11,8 +11,10 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from .dataset import Dataset
-from .estimator import EkfConfig
+from .estimator import EkfConfig, ThermalInertialEkf
 from .evaluate import evaluate, run
+from .events import PositionFix
+from .live import Clock, UdpSender, fly_live
 from .simulate import SimConfig, simulate
 
 MODES = {
@@ -28,6 +30,15 @@ def _one(job) -> list[dict]:
     return [{"seed": cfg.seed, "mode": m, **evaluate(data, MODES[m]).as_dict()} for m in modes]
 
 
+def write_csv(path: Path, fixes: list[PositionFix]) -> None:
+    with path.open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["t_s", "lat_deg", "lon_deg", "alt_m", "sigma_h_m", "since_absolute_s"])
+        w.writerows((f"{f.t:.3f}", f"{f.lat_deg:.8f}", f"{f.lon_deg:.8f}", f"{f.alt_m:.2f}", f"{f.sigma_h_m:.2f}",
+                     f"{f.since_absolute_s:.2f}") for f in fixes)
+    print(f"{len(fixes)} fixes -> {path}")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="gpsdenied", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -38,6 +49,11 @@ def main(argv=None) -> int:
     p = sub.add_parser("run", help="run the estimator over a dataset; write fixes as CSV")
     p.add_argument("data", type=Path)
     p.add_argument("--out", type=Path, default=Path("fixes.csv"))
+    p = sub.add_parser("live", help="play a dataset at the speed it was flown and send each fix over UDP as it is computed")
+    p.add_argument("data", type=Path)
+    p.add_argument("--to", default="127.0.0.1:47810", metavar="HOST:PORT")
+    p.add_argument("--speed", type=float, default=1.0, help="faster than flown, to see how much time is to spare")
+    p.add_argument("--out", type=Path, help="also write the fixes as CSV")
     p = sub.add_parser("evaluate", help="simulate flights and score them against 10 m at 10 Hz")
     p.add_argument("--seeds", type=int, nargs="+", default=[201, 202, 203])
     p.add_argument("--duration", type=float, default=1800)
@@ -55,12 +71,16 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "run":
         fixes, *_ = run(Dataset.load(a.data))
-        with a.out.open("w", newline="") as fh:
-            w = csv.writer(fh)
-            w.writerow(["t_s", "lat_deg", "lon_deg", "alt_m", "sigma_h_m", "since_absolute_s"])
-            w.writerows((f"{f.t:.3f}", f"{f.lat_deg:.8f}", f"{f.lon_deg:.8f}", f"{f.alt_m:.2f}", f"{f.sigma_h_m:.2f}",
-                         f"{f.since_absolute_s:.2f}") for f in fixes)
-        print(f"{len(fixes)} fixes -> {a.out}")
+        write_csv(a.out, fixes)
+        return 0
+    if a.cmd == "live":
+        data = Dataset.load(a.data)
+        host, port = a.to.rsplit(":", 1)
+        est = ThermalInertialEkf(data.camera_model, data.reference_grid, data.dem_grid, data.frame, data.initial_state)
+        done = fly_live(est, data.events(), Clock(a.speed), UdpSender(host, int(port), data.frame))
+        print(json.dumps(done.summary(), indent=1))
+        if a.out:
+            write_csv(a.out, done.fixes)
         return 0
 
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # one core per flight, like for like

@@ -209,3 +209,23 @@ One 30-minute flight over each test ground, a new seed, the trained matcher itse
 - One flight a ground, so the change in the 95 % error is not evidence of better accuracy.
 - **All three count as failed.** Two exceed 10 m. The third, on test1, is within 10 m but was computed slower than real time (0.76 x), on a laptop processor without a GPU running two flights at once. Timing on a Jetson is still to be done.
 - For use elsewhere the allowance is a property of the map, and has to be measured for each map source against surveyed points.
+
+## Live, against the clock (2026-12-23): 10 Hz held for 30 minutes on a laptop
+
+The same flight as test1, seed 301 above, but played at the speed it was flown: each sensor sample is handed over when it is due and not before, and each fix is sent out over UDP as soon as it is computed (`scripts/live_flight.py`). The trained matcher runs in the background, and its answer corrects the moment the picture was taken.
+
+| | Live | Offline, the filter waiting for each match |
+|---|---|---|
+| Fixes | 18 001, 10 a second | 18 001 |
+| From the time a fix is for to its sending | 3 ms typical, 7 ms for 99 %, 116 ms at worst | does not apply |
+| Late: not out before the next was due | 3 of 18 001 | does not apply |
+| 95 % of fixes within | 7.6 m | 7.7 m |
+| Worst | 14.8 m | 14.3 m |
+| Within claimed 95 % | 99.9% | 100% |
+| Matches used | 1 245 | 1 778 |
+| Age of a match when used | 1.0 s typical, 2.4 s for 95 %, 3.7 s at worst | none |
+
+- Without the background matcher this could not have been live: a match took longer than the time between two pictures, and the whole flight ran at 0.76 of real time.
+- Fewer matches, each a second or more old, cost no accuracy on this flight. It is one flight on the ground where the offline filter did best; test0 and test2 miss 10 m offline and have not been flown live.
+- The laptop (6-core Intel, no GPU used) was not kept free: the 3D view was open for part of the flight, and screen recordings ran. That may explain the late fixes and the old matches; it was not looked into.
+- The sensors were simulated and came from a file in the same program, so sensor drivers and their delays are not tested. **Nor is a Jetson.**

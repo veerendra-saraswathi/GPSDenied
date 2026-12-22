@@ -89,6 +89,10 @@ The filter now allows for a map that is out by a few metres, so the error it cla
 has. In three further flights the claimed 95 % circle held 83, 90 and 100 % of the time, against 18 to 69 %
 before. The aim is 95 % on every flight, so this is not finished either.
 
+**It runs live on a laptop.** Played at flight speed for 30 minutes over the real night images, it sent all 18,001
+positions at 10 Hz, 3 of them late by up to 16 ms, with 95 % within 7.6 m on the ground where it does best. A Jetson
+and real sensors are still to come.
+
 ## Run it
 
 Needs [uv](https://docs.astral.sh/uv/).
@@ -113,6 +117,19 @@ uv run gpsdenied simulate data/flight.npz --duration 120
 uv run gpsdenied run data/flight.npz --out data/fixes.csv
 ```
 
+### Live
+
+Plays a flight at the speed it was flown, as if the sensors were attached, and sends each position out as a UDP
+datagram (JSON, `127.0.0.1:47810` unless `--to` says otherwise) the moment it is computed:
+
+```bash
+uv run gpsdenied live data/flight.npz
+```
+
+`scripts/live_flight.py` does the same over the real night images with the trained matcher. A match takes most of a
+second, so it runs in the background: positions keep coming ten times a second, and a late match still corrects the
+moment its picture was taken. The images are not part of this repository.
+
 | Path | What it does |
 |---|---|
 | `estimator.py` | the `Estimator` interface and the Kalman filter |
@@ -121,6 +138,7 @@ uv run gpsdenied run data/flight.npz --out data/fixes.csv
 | `maps.py`, `geo.py` | map tiles; latitude/longitude to metres |
 | `events.py`, `dataset.py` | sensor samples; the flight file (`.npz`), simulated or recorded |
 | `synthetic.py`, `trajectory.py`, `simulate.py` | terrain, night scene, flight path, sensor errors |
+| `live.py` | runs against the clock and sends the fixes out |
 | `evaluate.py`, `cli.py` | scoring against 10 m at 10 Hz |
 
 ## How it is judged
