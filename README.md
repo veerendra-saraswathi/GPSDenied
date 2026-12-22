@@ -81,7 +81,7 @@ Full tables, stress tests and what the simulation leaves out: [docs/results.md](
 
 **On real night images the target is not met yet.** Flown over real thermal ground (desert, stitched
 from a public data set) with a real satellite map, 95 % of fixes were within 9 to 15 m over 30 minutes, and
-12 to 18 m with the settings chosen beforehand. That uses a published trained matcher; the correlation used
+13 to 18 m with the settings chosen beforehand. That uses a published trained matcher; the correlation used
 in the table above fails there. Motion and sensor errors were still simulated, and part of the error is the
 data set's own maps being out of line with each other, so it cannot settle a 10 m requirement.
 
