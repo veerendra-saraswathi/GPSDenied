@@ -52,11 +52,30 @@ on the laptop, and the board should give the same errors. That is not a failure 
 
 If day 1 fails, days 3 to 6 give way to making it fast enough.
 
-## Still to write before day 2
+## Commands, on the board
 
-- Playing a recorded flight from a separate program, as sensors would deliver it.
-- The full-size camera stream, and the step that reduces it to the filter's picture.
-- A script that repeats a flight at each power setting, and one that runs the 12 in a row.
+Day 1 is in [jetson.md](jetson.md). The rest is `~/gpsdenied/scripts/jetson/week.sh`, run as
+`nohup ~/gpsdenied/scripts/jetson/week.sh twelve > ~/twelve.log 2>&1 &` so that it outlives the connection.
+
+| Day | Command | Notes |
+|---|---|---|
+| 2 | `week.sh make` | About 70 GB, overnight. Ends by reading every file back |
+| 3 | `week.sh power` | Needs `sudo` without a password. A setting that needs a restart is named; restart, then give the command again |
+| 4 | `week.sh half` | Stops if half precision gives other answers |
+| 5 | `week.sh twelve` | Add `half` if day 4 says so |
+| 6 | `week.sh camera` | Records every full-size picture into one 4 GB file that starts again when full |
+| any | `week.sh table` | Every result so far against the marks |
+
+All of this was rehearsed on a Mac on 2026-12-24 with flights of 20 to 150 seconds and made-up power and
+throttling figures. Half precision could not be: that processor is far too slow at it.
+
+What is done is skipped, so after a stop give the same command again. `scripts/jetson/pull.sh` brings
+the results back. Look at the table after each day: `NOT KNOWN: no throttling` means that the board does not
+show its throttling counters, as a rented container may not, and that mark cannot be given.
+
+The sensors run as a program of their own and send each sample when it is due. Both programs read one
+clock, so time lost on the way counts as lateness. A picture that cannot be sent within 0.4 s is lost,
+and counted. A real camera and its driver would behave differently; this does not test them.
 
 ## Terms of use
 

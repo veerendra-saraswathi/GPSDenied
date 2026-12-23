@@ -20,11 +20,24 @@ from boson_flights import Sthn, prepare
 from flight_view import FRAME_EVERY_S, pictures, write_folder
 
 
+def report(data, est, done) -> dict:
+    from gpsdenied.evaluate import horizontal_errors
+
+    err = horizontal_errors(data, done.fixes)
+    lag = np.array(est.match_lag_s or [np.nan])
+    return {
+        **done.summary(),
+        "p50_m": float(np.median(err)), "p95_m": float(np.percentile(err, 95)), "max_m": float(err.max()),
+        "within_claimed": float(np.mean(err <= 2.448 * np.array([f.sigma_h_m for f in done.fixes]))),
+        "matches": len(est.match_lag_s), "match_lag_p50_s": float(np.median(lag)), "match_lag_p95_s": float(np.percentile(lag, 95)),
+        "match_lag_max_s": float(lag.max()), "stats": est.stats,
+    }
+
+
 def main():
     import torch
 
     from gpsdenied.estimator import EkfConfig, ThermalInertialEkf
-    from gpsdenied.evaluate import horizontal_errors
     from gpsdenied.live import Clock, UdpSender, fly_live
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -66,15 +79,7 @@ def main():
         config = EkfConfig(map_shift_m=a.shift, map_shift_length_m=5000.0)
         est = ThermalInertialEkf(data.camera_model, data.reference_grid, data.dem_grid, data.frame, data.initial_state, config, matcher, pool)
         done = fly_live(est, data.events(), Clock(), UdpSender(host, int(port), data.frame))
-    err = horizontal_errors(data, done.fixes)
-    lag = np.array(est.match_lag_s)
-    out = {
-        "ground": a.ground, "seed": a.seed, "duration_s": a.duration, "threads": a.threads, **done.summary(),
-        "p50_m": float(np.median(err)), "p95_m": float(np.percentile(err, 95)), "max_m": float(err.max()),
-        "within_claimed": float(np.mean(err <= 2.448 * np.array([f.sigma_h_m for f in done.fixes]))),
-        "matches": len(lag), "match_lag_p50_s": float(np.median(lag)), "match_lag_p95_s": float(np.percentile(lag, 95)),
-        "match_lag_max_s": float(lag.max()), "stats": est.stats,
-    }
+    out = {"ground": a.ground, "seed": a.seed, "duration_s": a.duration, "threads": a.threads, **report(data, est, done)}
     text = json.dumps({k: round(v, 3) if isinstance(v, float) else v for k, v in out.items()}, indent=1)
     print(text)
     if a.json:

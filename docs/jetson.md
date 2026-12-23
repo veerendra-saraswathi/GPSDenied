@@ -32,3 +32,5 @@ minute is too short.
 
 Preparing the flight's simulated sensor data takes some minutes before take-off, and is not part of
 what would run on the vehicle: `live.log` gives the second of take-off, to cut it from the power log.
+
+What comes after this, and the marks to pass, is in [jetson-week.md](jetson-week.md).
