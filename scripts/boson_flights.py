@@ -63,7 +63,8 @@ class Sthn:
 
     px, gsd_m, map_px = 256, 2.0, 1536
 
-    def __init__(self, code: Path, weights: Path, satellite: np.ndarray, centre, sigma_m: float, lean=(0.0, 0.0)):
+    def __init__(self, code: Path, weights: Path, satellite: np.ndarray, centre, sigma_m: float, lean=(0.0, 0.0),
+                 half: bool = False):
         import torch
 
         sys.path.insert(0, str(Path(__file__).parent))
@@ -73,6 +74,9 @@ class Sthn:
         self.sat, self.centre = satellite, centre  # centre: (row, col) of the local frame's origin
         self.sigma_m = sigma_m
         self.lean = lean  # constant error of the matcher (east, north), measured on other flights
+        # Half precision, where the network allows it: faster on a GPU, to be checked with matcher_check.py.
+        gpu = torch.cuda.is_available()
+        self.mixed = torch.autocast("cuda" if gpu else "cpu", torch.float16 if gpu else torch.bfloat16, enabled=half)
         self.log: list[tuple[float, ...]] = []
 
     def match(self, patch, east_m, north_m):
@@ -84,10 +88,10 @@ class Sthn:
         if r0 < 0 or c0 < 0 or r0 + 2 * half > self.sat.shape[0] or c0 + 2 * half > self.sat.shape[1]:
             return None
         grey = np.clip(126 + (patch - patch.mean()) / K_PER_GREY, 0, 255).astype(np.float32)
-        with torch.inference_mode():
+        with torch.inference_mode(), self.mixed:
             w = self.tensor(self.sat[r0 : r0 + 2 * half, c0 : c0 + 2 * half]).permute(2, 0, 1)[None]
             q = self.tensor(grey)[None, None].expand(1, 3, -1, -1)
-            d = self.net(w, q)[0].cpu().numpy()  # (x or y, corner row, corner col), 6 m per unit
+            d = self.net(w, q)[0].float().cpu().numpy()  # (x or y, corner row, corner col), 6 m per unit
         x, y = (d.mean((1, 2)) + 128) * self.map_px / 256 - 0.5
         right = (d[:, 0, 1] - d[:, 0, 0] + d[:, 1, 1] - d[:, 1, 0]) / 2 + (255, 0)
         down = (d[:, 1, 0] - d[:, 0, 0] + d[:, 1, 1] - d[:, 0, 1]) / 2 + (0, 255)
@@ -101,16 +105,13 @@ class Sthn:
         return MapMatch(float(east) - self.lean[0], float(north) - self.lean[1], self.sigma_m)
 
 
-def prepare(a, name: str, seed: int):
-    """The sensor data of one flight, the satellite image, and the (row, col) of the local origin in it.
-
-    The frames of 30 minutes take 1.8 GB, so they are kept in a temporary file, not in memory."""
+def scene(a, name: str, seed: int):
+    """What one flight flies over: (terrain, reference, thermal ground), its true path, the satellite
+    image, and the (row, col) of the local origin in it."""
     from PIL import Image
 
-    from gpsdenied.camera import Camera
     from gpsdenied.maps import GeoGrid
     from gpsdenied.realdata import grey, shrink
-    from gpsdenied.simulate import SimConfig, simulate
     from gpsdenied.trajectory import fly
 
     Image.MAX_IMAGE_PIXELS = None
@@ -130,7 +131,18 @@ def prepare(a, name: str, seed: int):
     area = GeoGrid(np.zeros(((bottom - top) // 10, (right - left) // 10), np.float32), 10.0, float(left - centre[1]), float(centre[0] - top))
     e0, _, n0, _ = area.bounds
     truth = fly(area, a.duration, 50, np.random.default_rng([seed, 9]), (e0 + 30, n0 + 30), agl_range=tuple(a.agl), margin_m=30.0)
-    data = simulate(SimConfig(seed=seed, duration_s=a.duration), (dem, ref, world), truth, Camera(320, a.hfov))
+    return (dem, ref, world), truth, sat, centre
+
+
+def prepare(a, name: str, seed: int):
+    """The sensor data of one flight, the satellite image, the (row, col) of the local origin in it, and the path.
+
+    The frames of 30 minutes take 1.8 GB, so they are kept in a temporary file, not in memory."""
+    from gpsdenied.camera import Camera
+    from gpsdenied.simulate import SimConfig, simulate
+
+    grids, truth, sat, centre = scene(a, name, seed)
+    data = simulate(SimConfig(seed=seed, duration_s=a.duration), grids, truth, Camera(320, a.hfov))
     with tempfile.TemporaryDirectory() as d:
         np.save(f"{d}/frames.npy", data.frames)
         frames = np.load(f"{d}/frames.npy", mmap_mode="r")  # stays readable once the file's name is gone

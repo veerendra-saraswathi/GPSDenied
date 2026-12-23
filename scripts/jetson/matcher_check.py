@@ -30,6 +30,7 @@ def main():
     ap.add_argument("cmd", choices=["save", "check"])
     ap.add_argument("--data", type=Path, default=Path("data/boson"))
     ap.add_argument("--file", type=Path, default=Path("data/boson/matcher-reference.npz"))
+    ap.add_argument("--half", action="store_true", help="check: with the matcher in half precision")
     a = ap.parse_args()
     a.work, a.duration, a.agl, a.hfov = a.data / "work", 40, (380, 480), 75.0
     code, weights = a.data / "STHN", a.data / "models/two-stages"
@@ -57,7 +58,7 @@ def main():
     z = np.load(a.file)
     sat = np.asarray(Image.open(a.data / SAT).convert("RGB"))
     asked = [(p, *s) for p, s in zip(z["patches"], z["spots"])]
-    matcher = Sthn(code, weights, sat, tuple(z["centre"]), 10.0)
+    matcher = Sthn(code, weights, sat, tuple(z["centre"]), 10.0, half=a.half)
     answers(matcher, asked[:5])  # the first are slow
     found, ms = answers(matcher, asked)
     same = np.array_equal(np.isfinite(found), np.isfinite(z["found"]))
