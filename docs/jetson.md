@@ -1,10 +1,12 @@
 # Timing on a Jetson Orin NX
 
 The requirement names the Orin NX. These scripts measure whether it can fly the software live. They
-have been written and checked on a Mac, **not yet run on a Jetson**.
+have been rehearsed on a Mac and on an emulated ARM Ubuntu 22.04, **not yet run on a Jetson**: the
+rehearsal says nothing about the GPU, its speed, its answers or its power.
 
-The board needs JetPack 6, SSH access, `sudo`, and about 20 GB free. The pictures are from a data set
-that is not part of this repository.
+The board needs JetPack 6 with its CUDA libraries (`nvidia-jetpack`), SSH access, `sudo`, and about
+20 GB free. If the SSH key is not your default one, add it first with `ssh-add`. The pictures are from
+a data set that is not part of this repository.
 
 | Step | Where | Command |
 |---|---|---|
@@ -12,7 +14,12 @@ that is not part of this repository.
 | Copy about 300 MB | laptop | `scripts/jetson/push.sh user@host port` |
 | Choose the power mode and note it | board | `sudo nvpmodel -q` |
 | Install | board | `~/gpsdenied/scripts/jetson/setup.sh` |
+| Trial of every step | board | `~/gpsdenied/scripts/jetson/measure.sh 60` |
 | Measure, about an hour | board | `nohup ~/gpsdenied/scripts/jetson/measure.sh > ~/measure.log 2>&1 &` |
+| Copy the results to `data/jetson` | laptop | `scripts/jetson/pull.sh user@host port` |
+
+The trial shows only that every step runs. Its accuracy, and a FAIL in the last table, mean nothing: one
+minute is too short.
 
 `measure.sh` leaves a folder `~/gpsdenied/results-…`:
 
