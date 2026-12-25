@@ -164,5 +164,7 @@ scored the same way against an RTK GNSS receiver that the estimator never sees.
 | M5 | 8-10 | Night flight tests: 25 m/s, up to 500 m, over 10 km, 30 minutes | p95 within 10 m, live, on the vehicle |
 | M6 | 10-12 | Documentation, data files, handover | all deliverables accepted |
 
+The plan for own night data, with its pass marks, is in [docs/night-flight-plan.md](docs/night-flight-plan.md).
+
 Test flights need the airspace permissions for night and long-range flying, and a safety
 pilot with a working GNSS receiver.
