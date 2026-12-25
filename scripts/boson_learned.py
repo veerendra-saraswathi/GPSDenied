@@ -26,12 +26,25 @@ def tensor(a):
     return torch.from_numpy(np.ascontiguousarray(a)).to(DEVICE).float() / 255
 
 
+def solve_on_cpu_if_needed():
+    """PyTorch 2.8 for the Jetson needs a newer cuSOLVER than JetPack 6 may have. The matcher solves only
+    a few small systems of equations, so where the GPU cannot, the CPU does."""
+    try:
+        torch.linalg.solve(torch.eye(8, device=DEVICE), torch.ones(8, 1, device=DEVICE))
+    except RuntimeError as e:
+        print("equations solved on the CPU:", str(e).splitlines()[0][-90:])
+        solve, inv = torch.linalg.solve, torch.linalg.inv
+        torch.linalg.solve = lambda a, b: solve(a.cpu(), b.cpu()).to(a.device)
+        torch.linalg.inv = torch.inverse = lambda a: inv(a.cpu()).to(a.device)
+
+
 def load_sthn(code: Path, weights: Path):
     sys.path.insert(0, str(code))
     sys.modules.setdefault("wandb", types.ModuleType("wandb"))  # their training logger, imported but not used here
     from safetensors.torch import load_file
     from STHN_demo import STHN
 
+    solve_on_cpu_if_needed()
     net = STHN(json.loads((weights / "config.json").read_text())["model_config"])
     net.load_state_dict(load_file(weights / "model.safetensors"))
     return net.to(DEVICE).eval()
