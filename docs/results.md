@@ -44,7 +44,7 @@ bias, or set the filter to match the part.
 ## Computing time
 
 About 38 times faster than real time on one core of an Intel laptop with other work running;
-99 % of thermal frames took under 13 ms. **Not yet measured on a Jetson.**
+99 % of thermal frames took under 13 ms. The Jetson is measured in the last section.
 
 ## What the simulation leaves out
 
@@ -135,7 +135,7 @@ What it does not show:
 - The pictures are cut from stitched, levelled thermal maps, not raw frames. Heading and scale are already right.
 - "Truth" is only as good as that stitching, so part of the last few metres may be the reference, not the matcher.
 - One area and one kind of terrain. XFeat was given a wider map than the 128 m correlation searches.
-- STHN takes 63 ms a match on an RTX 4090. It has not been timed on a Jetson.
+- STHN takes 63 ms a match on an RTX 4090. On a Jetson Orin Nano Super it takes 260 ms (last section).
 
 Run with `python -m gpsdenied.realdata` and `scripts/boson_learned.py`. The images are not in this repository.
 
@@ -207,7 +207,7 @@ One 30-minute flight over each test ground, a new seed, the trained matcher itse
 - The test grounds had been looked at before, in the section above, so this is not a first look at unseen ground. Only the flights are new.
 - The one like-for-like comparison is a 10-minute flight over test1 (seed 1), flown twice with only the allowance changed: the claim held 54 % of the time without it and 100 % with it, and 95 % of fixes were within 10.8 m and 8.3 m.
 - One flight a ground, so the change in the 95 % error is not evidence of better accuracy.
-- **All three count as failed.** Two exceed 10 m. The third, on test1, is within 10 m but was computed slower than real time (0.76 x), on a laptop processor without a GPU running two flights at once. Timing on a Jetson is still to be done.
+- **All three count as failed.** Two exceed 10 m. The third, on test1, is within 10 m but was computed slower than real time (0.76 x), on a laptop processor without a GPU running two flights at once. Timing on a Jetson came later: see the last section.
 - For use elsewhere the allowance is a property of the map, and has to be measured for each map source against surveyed points.
 
 ## Live, against the clock (2026-12-23): 10 Hz held for 30 minutes on a laptop
@@ -228,4 +228,34 @@ The same flight as test1, seed 301 above, but played at the speed it was flown: 
 - Without the background matcher this could not have been live: a match took longer than the time between two pictures, and the whole flight ran at 0.76 of real time.
 - Fewer matches, each a second or more old, cost no accuracy on this flight. It is one flight on the ground where the offline filter did best; test0 and test2 miss 10 m offline and have not been flown live.
 - The laptop (6-core Intel, no GPU used) was not kept free: the 3D view was open for part of the flight, and screen recordings ran. That may explain the late fixes and the old matches; it was not looked into.
-- The sensors were simulated and came from a file in the same program, so sensor drivers and their delays are not tested. **Nor is a Jetson.**
+- The sensors were simulated and came from a file in the same program, so sensor drivers and their delays are not tested. A Jetson came later: see the next section.
+
+## On a Jetson Orin Nano Super (2026-12-25): 10 Hz held for 10 minutes, with computing time to spare
+
+A rented 8 GB board with JetPack 6 and CUDA 12.6, **not the Orin NX that the requirement names**. It has the same chip family, fewer CPU cores and half the memory of the 16 GB NX. The pass marks were set beforehand in [jetson-week.md](jetson-week.md). One flight, test1 seed 301, 10 minutes and 11.9 km long, made beforehand and played by a program of its own.
+
+| Check | Mark | Result |
+|---|---|---|
+| The matcher's answers against the laptop's, 41 matches | Within 0.5 m | Pass: at most 0.34 m, the same ones refused |
+| Time for a match | None | 260 ms typical, 273 ms at worst |
+| Live: fixes late | Fewer than 1 in 1000 | Pass: 0 of 6 001, 6 ms at worst |
+| Live: pictures lost | None | Pass: 0 of 3 001 |
+| Flat out, the filter waiting for each match | 1.43 x real time | Pass: 3.0 x |
+| Throttling, by the board's own counters | None | Pass: none in the live flight |
+| Memory of the whole board, live | Level at the end | Pass: 3.3 GB throughout |
+| Half precision | Within 0.5 m | **Fail: up to 2.9 m off, other matches refused, only 5 % faster. Not used** |
+
+| | Live | Flat out |
+|---|---|---|
+| Power into the board, mean | 5.0 W | 8.1 W |
+| Hottest | 48 °C, level after 3 minutes | 53 °C, still rising after 4 minutes |
+| Age of a match when used | 0.50 s typical, 0.60 s at worst | none |
+| 95 % of fixes within | **10.5 m** | **10.26 m** |
+
+- **The position misses 10 m, and the board is not the cause.** The laptop flew the same 10 minutes flat out with 95 % within 10.25 m, against 10.26 m on the board. The claimed error held all the time on both.
+- This is not the 30-minute flight of the section above, though ground and seed are the same: the path depends on the length.
+- **30 minutes live has not been shown.** Two attempts ended while the flight was being prepared, because the rental replaced its container.
+- The board's cuSOLVER is older than its build of PyTorch expects, so the matcher failed at first. Its few small systems of equations are now solved on the CPU where that is so; the speeds above include it.
+- Without `sudo` the power setting could be neither read nor changed. Power and temperature were read from the board's sensors, once a second.
+- The figures were copied from the terminal. The full logs were lost with the rental.
+- Not done: the Orin NX, power settings, 12 flights in a row, a camera's full data stream, real sensors and their drivers.

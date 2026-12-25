@@ -90,8 +90,12 @@ has. In three further flights the claimed 95 % circle held 83, 90 and 100 % of t
 before. The aim is 95 % on every flight, so this is not finished either.
 
 **It runs live on a laptop.** Played at flight speed for 30 minutes over the real night images, it sent all 18,001
-positions at 10 Hz, 3 of them late by up to 16 ms, with 95 % within 7.6 m on the ground where it does best. A Jetson
-and real sensors are still to come.
+positions at 10 Hz, 3 of them late by up to 16 ms, with 95 % within 7.6 m on the ground where it does best.
+
+**A small Jetson keeps up.** An 8 GB Orin Nano Super, not yet the Orin NX above, held 10 Hz for a 10-minute flight
+with no position late, on about 5 W, and computes 3 times faster than real time. On that flight 95 % were within
+10.5 m, just over the 10 m needed; a laptop gives the same error. 30 minutes on the board and real sensors are
+still to come ([results](docs/results.md)).
 
 ## Run it
 
