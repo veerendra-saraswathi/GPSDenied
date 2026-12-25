@@ -1,8 +1,8 @@
 # Timing on a Jetson Orin NX
 
 The requirement names the Orin NX. These scripts measure whether it can fly the software live. They
-have been rehearsed on a Mac and on an emulated ARM Ubuntu 22.04, **not yet run on a Jetson**: the
-rehearsal says nothing about the GPU, its speed, its answers or its power.
+ran on a Jetson Orin Nano Super on 2026-12-25 ([results](results.md)), **not yet on an Orin NX**. That board
+was a rented container without `sudo`, `nvpmodel` or `tegrastats`, so the power settings are untested.
 
 The board needs JetPack 6 with its CUDA libraries (`nvidia-jetpack`), SSH access, `sudo`, and about
 20 GB free. If the SSH key is not your default one, add it first with `ssh-add`. The pictures are from
