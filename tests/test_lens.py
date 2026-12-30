@@ -62,7 +62,7 @@ def wide(tmp_path_factory):
     path, true = tmp_path_factory.mktemp("lens") / "w", OtherLaw(128, 160, 102.0, 62.6, 80.9)
     bench.simulate(path, seed=41, duration_s=45.0, lens=true, angle_deg=(2.0, -1.5, 1.0))
     rec = Recording(path)
-    return true, rec, *bench.find_lens(rec, 105.0, most=80)
+    return true, rec, *bench.find_lens(rec, 105.0, most=150)
 
 
 def test_finds_an_unknown_lens_from_the_turning_rig(wide):
