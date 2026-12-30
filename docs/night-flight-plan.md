@@ -18,7 +18,12 @@ places ([results](results.md)). Own data with survey-grade GPS (RTK, good to a f
 | Flight beyond the pilot's sight has no general framework yet; it needs a case-by-case approval [2] | The 10 km flight waits longest |
 | No drone is bought before Gate A of the statement of work | Start with work that needs none |
 
-So low flights are used to **build a surveyed thermal picture of the ground**, a kilometre across. The simulator
+**Changed on 2026-12-30:** the operator reports that permissions are in hand or on the way. High flights then no longer wait, so the
+order is now stage 0 and stage 1 side by side, then stage 4, then stage 5. Stages 2 and 3 are kept as the fallback if permission for
+high flight is late. The pass marks are unchanged. The matcher may be improved on some of the high flights, but it is judged on
+at least 3 others.
+
+As first planned, low flights are used to **build a surveyed thermal picture of the ground**, a kilometre across. The simulator
 then flies over it at 380 to 480 m, as it does over the public data now, but with a truth that can be trusted.
 
 ## Stages
@@ -54,6 +59,9 @@ If stage 0 lets the map be corrected to 1.5 m, the whole comes to 3.1 m, or 95 %
    green zone on the Digital Sky map, so that stage 2 can use them.
 2. Pick 25 points a site on the satellite map, spread out: corners of concrete slabs, road markings, wall corners at ground
    level. Not roofs, trees or anything tall: a picture taken at a slant shifts them.
+   Where there is little concrete, wall and pond corners come next, then track junctions and field boundaries. Those can be read only to
+   about 1 to 2 m. That hardly moves the mean shift of 25 points (0.2 to 0.4 m), but it uses up much of the 1.5 m mark, so a
+   narrow miss there is not proof of a bad map: give the result for the sharp points separately.
 3. **Write down their map positions and save the file before going.** Reading them afterwards invites wishful picking.
 4. Survey each point twice, at least an hour apart. If the two differ by more than 5 cm, survey it a third time.
    Use fixed RTK only. Note the reference frame that the correction service uses.
@@ -97,5 +105,6 @@ It never steers.
 ## Still to decide
 
 - Who operates: which kind of entity, and so whether the research exemption applies.
-- Which three sites.
+- The three sites: chosen as a draft on 2026-12-30, not yet checked against the airspace map. Their positions are kept outside this
+  repository.
 - Hire or buy. This plan hires until Gate A is passed.
