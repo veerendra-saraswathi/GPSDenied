@@ -4,6 +4,8 @@ What to carry so that position can be computed at night, without GNSS, within 50
 Weights are from manufacturer or distributor pages read on 2026-12-22 and must be
 confirmed on the current datasheet before buying. "Allowance" marks our own estimate.
 
+**The models were compared again on 2026-12-30, with newer datasheets: [which sensors to buy](sensor-choice.md).** Where they differ, that page holds.
+
 ## Options
 
 | Sensor | Works at night | What it gives | Weight | Cost class | Jetson fit | Verdict |

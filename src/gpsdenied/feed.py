@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 
 from .events import AltimeterSample, BaroSample, Event, ImuSample, ThermalFrame
+from .lens import Straightener
 from .live import Clock
 
 HEAD = struct.Struct("<cdHH")  # kind, time, rows and columns of float64, or of uint16 for a picture
@@ -71,9 +72,10 @@ class Camera640:
     """Records every full-size picture, and halves its middle square for the estimator.
 
     The recording starts again from the beginning at `keep_bytes`: the disk does the work of a
-    whole flight without having to hold it."""
+    whole flight without having to hold it. With `straighten` (lens.py), a wide lens's bent picture is made straight instead of halved."""
 
-    def __init__(self, record: Path, frame_hz: float = 5.0, keep_bytes: int = 4_000_000_000):
+    def __init__(self, record: Path, frame_hz: float = 5.0, keep_bytes: int = 4_000_000_000, straighten: Straightener | None = None):
+        self.straighten = straighten
         self.file, self.period, self.keep = record.open("wb"), 1.0 / frame_hz, keep_bytes
         self.next, self.recorded = -np.inf, 0
 
@@ -85,6 +87,8 @@ class Camera640:
         if f.t < self.next - 1e-6:
             return None
         self.next = (self.next if f.t - self.next < self.period else f.t) + self.period
+        if self.straighten is not None:
+            return ThermalFrame(f.t, self.straighten(f.counts))
         rows, cols = f.counts.shape
         side = (cols - rows) // 2
         middle = f.counts[:, side : side + rows].reshape(rows // 2, 2, rows // 2, 2)

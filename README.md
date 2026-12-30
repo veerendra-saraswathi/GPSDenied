@@ -143,6 +143,9 @@ moment its picture was taken. The images are not part of this repository.
 | `events.py`, `dataset.py` | sensor samples; the flight file (`.npz`), simulated or recorded |
 | `synthetic.py`, `trajectory.py`, `simulate.py` | terrain, night scene, flight path, sensor errors |
 | `live.py` | runs against the clock and sends the fixes out |
+| `recording.py` | records every sensor to one file, and reads it back |
+| `lens.py` | a wide lens that bends the picture: finding its bend, and making pictures straight |
+| `bench.py` | finds each sensor's delay and the camera's angle: [bench procedure](docs/bench.md) |
 | `evaluate.py`, `cli.py` | scoring against 10 m at 10 Hz |
 
 ## How it is judged
@@ -163,6 +166,8 @@ scored the same way against an RTK GNSS receiver that the estimator never sees.
 | M4 | 6-8 | Port to the Jetson Orin NX; live sensor drivers | 10 Hz on the Jetson with margin, sensors attached |
 | M5 | 8-10 | Night flight tests: 25 m/s, up to 500 m, over 10 km, 30 minutes | p95 within 10 m, live, on the vehicle |
 | M6 | 10-12 | Documentation, data files, handover | all deliverables accepted |
+
+The plan for own night data, with its pass marks, is in [docs/night-flight-plan.md](docs/night-flight-plan.md).
 
 Test flights need the airspace permissions for night and long-range flying, and a safety
 pilot with a working GNSS receiver.
