@@ -144,6 +144,7 @@ moment its picture was taken. The images are not part of this repository.
 | `synthetic.py`, `trajectory.py`, `simulate.py` | terrain, night scene, flight path, sensor errors |
 | `live.py` | runs against the clock and sends the fixes out |
 | `recording.py` | records every sensor to one file, and reads it back |
+| `lens.py` | a wide lens that bends the picture: finding its bend, and making pictures straight |
 | `bench.py` | finds each sensor's delay and the camera's angle: [bench procedure](docs/bench.md) |
 | `evaluate.py`, `cli.py` | scoring against 10 m at 10 Hz |
 

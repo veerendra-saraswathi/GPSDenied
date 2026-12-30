@@ -1,7 +1,8 @@
 """Stage 1, on the bench: are the sensors on one clock, and how is the camera turned against the motion sensor?
 
-  python -m gpsdenied.bench check first.gdrec --hfov 60 --save delays.json
-  python -m gpsdenied.bench check second.gdrec --hfov 60 --against delays.json
+  python -m gpsdenied.bench lens first.gdrec --focal-px 408 --save lens.json
+  python -m gpsdenied.bench check first.gdrec --lens lens.json --save delays.json
+  python -m gpsdenied.bench check second.gdrec --lens lens.json --against delays.json
   python -m gpsdenied.bench simulate first.gdrec
 
 The rig stands still for ten seconds, then is turned by hand about all three axes. Every sensor sees the same turning,
@@ -21,12 +22,14 @@ import numpy as np
 
 from .camera import COUNTS_AT_280K, COUNTS_PER_K, Camera, rot_exp, rot_log, rot_zyx
 from .geo import LocalFrame
+from .lens import LENS_MARK_DEG, Lens, Straightener, calibrate
 from .maps import bilinear
 from .recording import ALTIMETER, BARO, FRAME, IMU, NAMES, RTK, RTK_FIXED, Recorder, Recording
 
 CLOCK_MARK_S, ANGLE_MARK_DEG = 0.005, 0.1  # set beforehand in docs/night-flight-plan.md
 STILL_S = 8.0  # at rest at the start, for the gyro's offset
 MAX_DELAY_S = 0.4
+STRAIGHT_DEG = 70.0  # view angle of the straight picture made from a wide lens's
 BLOCKS = 6  # each delay is worked out again on six parts of the recording; their spread is its uncertainty
 T_95 = 2.571 / np.sqrt(BLOCKS)  # 95 % of a mean of six (Student's t, 5 degrees of freedom)
 
@@ -218,7 +221,18 @@ def arc_check(turning: Turning, t: np.ndarray, y: np.ndarray) -> dict:
 
 # --- the whole check ---------------------------------------------------------------------------------------------
 
-def check(rec: Recording, hfov_deg: float) -> dict:
+def find_lens(rec: Recording, focal_px: float, most: int = 240) -> tuple[Lens, dict]:
+    for kind in (IMU, FRAME):
+        if len(rec.host.get(kind, ())) < 2:
+            raise ValueError(f"{NAMES[kind]}: nothing recorded")
+    t, t_imu = (common_times(rec.host[k], rec.sensor[k])[0] for k in (FRAME, IMU))
+    frames = rec.values[FRAME]
+    turning = Turning(t_imu, rec.values[IMU][:, 3:6])
+    return calibrate(turning, t, frames, Lens.guess(*frames[0].shape, focal_px), STILL_S, MAX_DELAY_S, most)
+
+
+def check(rec: Recording, hfov_deg: float, lens: Lens | None = None) -> dict:
+    """`hfov_deg` is the view angle of the picture's middle square, or with a `lens` that of the straight picture made from it."""
     out: dict = {"damaged_bytes": rec.damaged_bytes, "streams": {}, "delays": {}, "problems": []}
     times = {}
     for kind in (IMU, FRAME, ALTIMETER, RTK, BARO):
@@ -245,6 +259,8 @@ def check(rec: Recording, hfov_deg: float) -> dict:
         try:
             t, v = times[kind], rec.values[kind]
             if kind == FRAME:
+                if lens is not None:
+                    v = [*map(Straightener(lens, Camera(96, hfov_deg)), v)]
                 found = camera_check(turning, t, v, hfov_deg)
             elif kind == ALTIMETER:
                 found = arc_check(turning, t, 1 / np.where(v[:, 0] > 0, v[:, 0], np.nan))
@@ -290,10 +306,14 @@ def judge(now: dict, before: dict | None) -> list[tuple[str, bool, str]]:
     return lines
 
 
+# The 95 x 77 degree lens of docs/sensor-choice.md at a quarter of its pixels, with its axis off centre.
+WIDE = Lens(128, 160, 102.0, 64.3, 78.6, (-0.055, -0.025, 0.008))
+
+
 # --- a made-up bench -----------------------------------------------------------------------------------------------
 
 def simulate(path: Path, seed: int = 1, duration_s: float = 90.0, delays_s: dict[bytes, float] | None = None,
-             angle_deg=(0.8, -0.5, 1.2), hfov_deg: float = 60.0) -> dict:
+             angle_deg=(0.8, -0.5, 1.2), hfov_deg: float = 60.0, lens: Lens | None = None) -> dict:
     """A recording with known delays, clocks that drift, late arrivals, a shutter, and a turned camera.
     Returns the true delays against the motion sensor."""
     rng = np.random.default_rng(seed)
@@ -307,6 +327,10 @@ def simulate(path: Path, seed: int = 1, duration_s: float = 90.0, delays_s: dict
     M = rot_exp(np.radians(angle_deg))  # motion sensor's axes to the camera's
     rays = Camera(96, hfov_deg).rays_body().reshape(-1, 3)
     rays /= np.linalg.norm(rays, axis=1)[:, None]
+    size_px = (96, 96)
+    if lens is not None:
+        size_px = (lens.rows, lens.cols)
+        rays = lens.rays(*(x.ravel().astype(float) for x in np.indices(size_px)))
     waves, turns, size = rng.normal(0, 14, (3, 40)), rng.uniform(0, 6.28, 40), rng.exponential(0.5, 40)
     samples = []  # (arrival, kind, sensor time, values)
     latest: dict[bytes, float] = {}
@@ -323,12 +347,12 @@ def simulate(path: Path, seed: int = 1, duration_s: float = 90.0, delays_s: dict
         gyro = rot_log(before.T @ R) / dt + offset + np.radians(rng.normal(0, 0.05, 3))
         add(IMU, k * dt, [*(R.T @ (0, 0, 9.80665) + rng.normal(0, 0.05, 3)), *gyro, 0, 0, 0], 1000.0, 30, 0.0005)
         before = R
-    fixed_pattern, shown = rng.normal(0, 0.05, (96, 96)), None
+    fixed_pattern, shown = rng.normal(0, 0.05, size_px), None
     for k in range(1, int(duration_s * 9)):
         t = k / 9 + 0.001
         if k % 270 > 2 or shown is None:  # otherwise the shutter is closed and the last picture is repeated
             temp = 285 + np.cos((rays @ (pose(t) @ M.T).T) @ waves + turns) @ size
-            temp = temp.reshape(96, 96) + fixed_pattern + rng.normal(0, 0.05, (96, 96))
+            temp = temp.reshape(size_px) + fixed_pattern + rng.normal(0, 0.05, size_px)
             shown = np.round(COUNTS_AT_280K + COUNTS_PER_K * (temp - 280)).astype(np.uint16)
         add(FRAME, t, shown, -50.0, -40, 0.002)
     wall, beam = np.array([0.1, 0.05, -1.0]), np.array([0.01, 0.02, -1.0])
@@ -354,18 +378,34 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("check")
     p.add_argument("file", type=Path)
-    p.add_argument("--hfov", type=float, required=True, help="view angle of the picture's middle square, degrees")
+    p.add_argument("--hfov", type=float, help="view angle of the middle square of a picture that is straight already, degrees")
+    p.add_argument("--lens", type=Path, help="lens found from the first recording, for a camera that bends the picture")
     p.add_argument("--save", type=Path)
     p.add_argument("--against", type=Path, help="delays saved from an earlier recording")
+    p = sub.add_parser("lens")
+    p.add_argument("file", type=Path)
+    p.add_argument("--focal-px", type=float, required=True, help="focal length over pixel size, such as 4.9 mm / 12 um = 408")
+    p.add_argument("--save", type=Path, required=True)
     p = sub.add_parser("simulate")
+    p.add_argument("--wide", action="store_true", help="a 95 degree lens that bends the picture, 160 x 128 pixels: --focal-px 102")
     p.add_argument("file", type=Path)
     p.add_argument("--seed", type=int, default=1)
     a = ap.parse_args(argv)
     if a.cmd == "simulate":
-        truth = simulate(a.file, a.seed)
+        truth = simulate(a.file, a.seed, lens=WIDE if a.wide else None)
         print("true delays, ms:", {k: round(v * 1e3, 1) for k, v in truth.items()}, " true angle, deg: 0.8 -0.5 1.2")
         return 0
-    r = check(Recording(a.file), a.hfov)
+    if a.cmd == "lens":
+        lens, how = find_lens(Recording(a.file), a.focal_px)
+        lens.save(a.save, **how)
+        ok = how["halves_apart_deg"] <= LENS_MARK_DEG
+        print(f"focal length {lens.f:.1f} px, centre {lens.row0:.1f} {lens.col0:.1f}, bend {' '.join(f'{k:+.4f}' for k in lens.k)}")
+        print(f"{how['pairs_used']} pairs of pictures, {how['unexplained']:.0%} of their contrast unexplained")
+        print(f"{'PASS' if ok else 'FAIL'}  lens  the two halves of the recording agree to {how['halves_apart_deg']:.3f} deg")
+        return 0 if ok else 1
+    if (a.hfov is None) == (a.lens is None):
+        ap.error("give either --lens or --hfov")
+    r = check(Recording(a.file), a.hfov or STRAIGHT_DEG, a.lens and Lens.load(a.lens))
     print("sensor           samples     Hz  missing  longest gap   late 99 %   clock drift")
     for name, s in r["streams"].items():
         own = f"{s['jitter_p99_ms']:8.1f} ms  {s['drift_ppm']:+8.1f} ppm" if s["own_clock"] else "   no clock of its own"

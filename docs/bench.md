@@ -38,17 +38,24 @@ measured: at a climb of 3 m/s, 50 ms is 15 cm.
 
 1. Start recording. Leave the plate **untouched for 10 seconds**.
 2. Turn it by hand for at least **90 seconds**, about all three axes, 10 to 20 degrees each way, once every 2 to 3 seconds. Smooth, never jerky.
-3. Check it, with the view angle of the middle square of the picture:
-   `python -m gpsdenied.bench check first.gdrec --hfov 60 --save delays.json`
+3. Find how the lens bends the picture. The number is its focal length over its pixel size, here 4.9 mm / 12 um:
+   `python -m gpsdenied.bench lens first.gdrec --focal-px 408 --save lens.json`
+   It passes if the two halves of the recording agree within 0.1 degrees. No test chart is needed: the motion sensor says how far
+   the plate turned, and so where everything in one picture must appear in the next.
+   Then check the delays: `python -m gpsdenied.bench check first.gdrec --lens lens.json --save delays.json`
 4. Switch **everything** off and on, the computer too. Record again, and check it against the first:
-   `python -m gpsdenied.bench check second.gdrec --hfov 60 --against delays.json`
+   `python -m gpsdenied.bench check second.gdrec --lens lens.json --against delays.json`
+   Use the lens found from the **first** recording: that is what tests it.
+
+For a camera whose pictures are straight already, leave out the lens step and give `--hfov` with the view angle of their middle square.
 
 ## If it fails
 
 | Message | Likely reason |
 |---|---|
 | the pictures do not follow the turning | Something close by in view, too little contrast, or the camera's automatic contrast is on: record raw counts |
-| lens angle | The real view angle is not what `--hfov` says, or the lens bends the picture: calibrate it |
+| lens angle | The real view angle is not what `--hfov` says, or the lens bends the picture: find it with `lens` |
+| the two halves disagree | Something close by in view, the plate moved as well as turned, or the turning did not bring detail to the edges |
 | delay known to more than 5 ms | Turned too slowly, too little, or not about all axes; or the recording is too short |
 | the turning explains only ... of its readings | Altimeter left the wall; the arm bends; or the plate moved as well as turned |
 | delay moved | The delay depends on how the sensor started: use a trigger or pulse wire instead of the arrival time |
@@ -67,7 +74,12 @@ late at random, a closing shutter, missing readings and the RTK's day ending hal
 | Camera angle | 0.01 degrees |
 
 Real sensors will do worse. The made-up camera has a perfect lens, turns exactly on the spot, takes each picture in an instant, and
-looks at something infinitely far away. The camera now recommended has a lens that bends the picture strongly, and the program cannot correct that yet.
+looks at something infinitely far away.
+
+The lens step was tried on made-up 95 degree lenses at a quarter of the real pixels (160 x 128). Two of them followed a different law
+from the program's own, had their axis 2 to 3 pixels off centre, and one was mounted 3 to 4 degrees off with its focal length given 5 % wrong. A pixel then points
+within 0.02 degrees of the truth, lens and mounting angle together, and the delay is within 0.1 ms. Making a full 640 x 512 picture straight takes 8 to 9 ms on a laptop; not yet timed on
+the Jetson. The matcher has not been tried on straightened pictures.
 
 ## Drivers
 

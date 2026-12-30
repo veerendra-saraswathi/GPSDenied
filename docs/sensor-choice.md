@@ -30,8 +30,10 @@ What the datasheet (release 117, September 2026) adds:
 
 - Gives raw 16-bit pictures at 60 down to 8.6 and 4.3 a second, set by software. Each can carry a frame counter and a time stamp in ms.
 - **It can put out a pulse for each picture.** It should lead, not follow: as a follower its picture is only as good near 60 Hz.
-- **The lens bends the picture strongly: distortion up to 56 %.** Our software assumes a lens that does not. This needs a lens
-  calibration and a correction step before the bench test means anything.
+- **The lens bends the picture strongly: distortion up to 56 %.** `lens.py` finds the bend from the bench recording and makes the pictures
+  straight ([bench.md](bench.md)). Tried on made-up pictures only.
+- **Fly at 370 m or more.** 322 m uses the whole 77 degrees, with nothing to spare if the lens sits slightly off centre. A 70 degree square is safe,
+  and sees 512 m from 366 m up.
 - Buy the shuttered version: the shutter gives the most even picture.
 - **The camera falls under US export control (6A003.b.4).** Allow for a licence and an end-user statement. This is probably the longest wait.
 
@@ -58,7 +60,7 @@ other, so all three share the motion sensor's clock. Voltage levels differ (the 
 GRF-500: 500 m on a target reflecting 40 %, in clear air, at 5 readings a second. Accuracy 0.5 m (1 sigma), steps of 0.1 m, up to 10 readings a second.
 
 - At 480 m, 0.5 m is 0.1 % of scale, or 0.3 m at the picture's edge. That is enough.
-- Darker or wet ground returns less, so **480 m is not assured**. Test it early, or fly at 350 to 400 m.
+- Darker or wet ground returns less, so **480 m is not assured**. Test it early, or fly at 370 to 400 m.
 - It has no clock or pulse. Its delay must be measured, and that is hard: see [bench.md](bench.md).
 - Lumispot DLRF-C1.2-F (1.2 km, 11 g, 0.5 m, listing only) is the one to ask about if 500 m proves too short.
 
