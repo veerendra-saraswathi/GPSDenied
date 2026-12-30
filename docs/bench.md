@@ -22,8 +22,17 @@ measured: at a climb of 3 m/s, 50 ms is 15 cm.
 2. Work outdoors, with open sky for the RTK. Hold the plate on a tripod head that turns freely, so that it turns about one spot.
 3. Point the camera at something **more than 50 m away** with plenty of warm and cold detail, such as buildings and trees. Nothing
    close may be in view. Fix the lens focus first and do not touch it again.
-4. The altimeter must hit one flat wall, 15 to 40 m away, all the time while the plate turns. If camera and altimeter cannot
-   both be served at once, make two recordings and read each result from its own.
+4. The altimeter must hit one flat surface all the time while the plate turns. How far away depends on how coarse it is. For one that is good to
+   0.5 m, such as the [GRF-500](sensor-choice.md), simulated at 10 readings a second and turned 18 degrees each way:
+
+   | Surface | Time | Delay known to |
+   |---|---|---|
+   | 25 m away | 3 minutes | 9 to 18 ms: fails |
+   | 100 m away | 3 minutes | 3 to 4 ms |
+   | 200 m away | 3 minutes | 1 to 2 ms |
+
+   At 100 m that takes a flat surface some 65 m across, which few places have. If there is none, the mark is not met on the bench, and
+   the delay is measured in the first flight over a flat field instead. If camera and altimeter cannot both be served at once, make two recordings.
 
 ## Recording
 
@@ -53,12 +62,12 @@ late at random, a closing shutter, missing readings and the RTK's day ending hal
 | | Worst error |
 |---|---|
 | Camera delay | under 0.1 ms |
-| Altimeter delay | 1.8 ms |
+| Altimeter delay, for one good to 0.05 m | 1.8 ms |
 | RTK delay | 0.9 ms |
 | Camera angle | 0.01 degrees |
 
 Real sensors will do worse. The made-up camera has a perfect lens, turns exactly on the spot, takes each picture in an instant, and
-looks at something infinitely far away.
+looks at something infinitely far away. The camera now recommended has a lens that bends the picture strongly, and the program cannot correct that yet.
 
 ## Drivers
 
