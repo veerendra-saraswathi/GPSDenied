@@ -143,6 +143,8 @@ moment its picture was taken. The images are not part of this repository.
 | `events.py`, `dataset.py` | sensor samples; the flight file (`.npz`), simulated or recorded |
 | `synthetic.py`, `trajectory.py`, `simulate.py` | terrain, night scene, flight path, sensor errors |
 | `live.py` | runs against the clock and sends the fixes out |
+| `recording.py` | records every sensor to one file, and reads it back |
+| `bench.py` | finds each sensor's delay and the camera's angle: [bench procedure](docs/bench.md) |
 | `evaluate.py`, `cli.py` | scoring against 10 m at 10 Hz |
 
 ## How it is judged

@@ -73,6 +73,10 @@ If stage 0 lets the map be corrected to 1.5 m, the whole comes to 3.1 m, or 95 %
 few surveyed points for each operating area become part of the product. Not good enough: find another map before
 spending on flights.
 
+## Stage 1
+
+The procedure and the program that judges it are in [bench.md](bench.md), written before any hardware was bought.
+
 ## Stage 2, sizes
 
 - 110 m up with a 75 degree lens sees 169 m of ground, at about 0.33 m for each of 512 pixels.
